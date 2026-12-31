@@ -1,8 +1,8 @@
 <!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
 body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 6px}p{margin:0 0 14px;font-size:16px;color:#a9b4c2}canvas{width:1124px;height:560px;display:block;margin-bottom:28px}</style>
-<h1>컴포트 배치 확정</h1><p>① 평소 + 과속카메라 앞</p><canvas id="a" width="2248" height="1120"></canvas><p>② 구간단속 + 위험 경고 (모든 자리가 찬 경우)</p><canvas id="d" width="2248" height="1120"></canvas><p>③ 자리 이름. 초록 점선은 순정 ACC 자리, 노란 점선은 순정 표지 자리</p><canvas id="b" width="2248" height="1120"></canvas>
-<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="../features/navparts.js"></script><script src="layout.js"></script><script>
+<h1>컴포트 배치 확정</h1><p>① 평소 + 과속카메라 앞</p><canvas id="a" width="2248" height="1120"></canvas><p>② 구간단속 초과 + 위험 경고 (모든 자리가 찬 경우)</p><canvas id="d" width="2248" height="1120"></canvas><p>③ 자리 이름. 초록 점선은 순정 ACC 자리, 노란 점선은 순정 표지 자리</p><canvas id="b" width="2248" height="1120"></canvas>
+<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="../features/navparts.js"></script><script src="../features/camparts.js"></script><script src="layout.js"></script><script>
 function own(c, box, sl) {
   sl((y) => rx(-1.5, y), (y) => rx(1.5, y), 50, 216, '#ff6b6b'); txt(c, '도로', C0 - 13, 90, 13, '#ff6b6b', { ko: 1 }); box(C0 - 34, 141, 68, 68, '#ff6b6b'); txt(c, '내 차', C0 - 14, 180, 13, '#ffffff', { ko: 1 });
   box(C0 - 55, 9, 110, 34, '#c9a6ff', '신호등', 241, 30);

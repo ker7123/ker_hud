@@ -27,12 +27,10 @@ function left(c, cam, warn, P) {
   navBlock(c, { kind: 'left', road: NAV_ROAD, d: NAV_DIST, u: NAV_UNIT, f: .6 }, P);
   // outside temperature, clock
   txt(c, '10:42', M, 218, 20, '#c9d5e4'); txt(c, '24.5°C', 172, 218, 20, '#c9d5e4', { a: 'right' });
-  // speed camera under the navigation: metres left; average-speed zone: average, then what is left of it
-  if (cam) { camIcon(c, M, cam.avg ? 107 : 106, cam.avg ? .84 : 1, COL.amber);
-    if (cam.avg) { txt(c, '평균', 44, 125, 14, '#c9d5e4', { ko: 1 }); txt(c, cam.avg, 73, 125, 26, COL.white, { b: 1 }); txt(c, cam.dist, 226, 125, 21, COL.amber, { b: 1, a: 'right' }); }
-    else txt(c, cam.dist, 50, 125, 28, COL.amber, { b: 1 }); }
+  // speed camera or average-speed zone under the navigation
+  if (cam) camRow(c, cam, 1);
   // speed limit where BMW's own sign stands; danger warning in the free place over the clock
-  sign(c, 61.5, 248, 21, '80', false);
+  sign(c, 61.5, 248, 21, '100', false);
   if (warn) { triangle(c, 32, 146, 34, COL.amber); txt(c, warn, 62, 175, 25, COL.white, { ko: 1 }); }
 }
 function lanes(c) {
@@ -50,7 +48,7 @@ function economy(c) {
   txt(c, 'Ø 12.5', R, 86, 16, TH.num, { a: 'right' });
 }
 function speed(c) { txt(c, '87', 218, 269, 36, '#5d6878', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#5d6878', { ko: 1 }); }
-const CAM = { dist: Q.get('cam') || '420 m' }, ZONE = { avg: Q.get('avg') || '97', dist: Q.get('zone') || '3.2 km' };
+const CAM = { d: Q.get('cam') || '420', u: Q.get('camu') || 'm', f: .7 }, ZONE = { avg: Q.get('avg') || '102', d: Q.get('zone') || '3.2', u: 'km', f: .55, over: 1 };
 /** The names of the places over a darkened screen; own(box, sl) adds the mode's. */
 function names(c, own) {
   c.fillStyle = '#000000c4'; c.fillRect(0, 0, VW, VH);
