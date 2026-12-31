@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
+body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 18px}h2{font-size:20px;margin:0 0 4px}p{margin:0 0 10px;font-size:15px;color:#a9b4c2}
+.r{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:28px}.r canvas{width:550px;height:220px}.s{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}.s canvas{width:358px;height:144px;image-rendering:pixelated}</style>
+<h1>길안내 디자인: 화살표 모양 고르기</h1><div id="g"></div>
+<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script>
+const W = 250, H = 100, BL = COL.blue;
+const route = (c, lw) => { c.lineWidth = lw; c.lineCap = 'butt'; c.beginPath(); c.moveTo(72, 88); c.lineTo(72, 56); c.quadraticCurveTo(72, 38, 54, 38); c.lineTo(37, 38); c.stroke(); };
+const head = (c, r) => { c.lineJoin = 'round'; c.lineWidth = r * 2; c.beginPath(); c.moveTo(12 + 3.6, 38); c.lineTo(39.5, 15.5); c.lineTo(39.5, 60.5); c.closePath(); c.fill(); if (r) c.stroke(); };
+const shape = (c, col, lw, r) => { c.fillStyle = c.strokeStyle = col; route(c, lw); head(c, r); };
+const along = (c, a) => { const g = c.createLinearGradient(80, 88, 14, 30); a.forEach(([p, q]) => g.addColorStop(p, q)); return g; };
+const cells = (c, lit, f, skew) => { const n = 7, h = 79 / n; for (let i = 0; i < n; i++) { const on = i >= n - lit, y = 12 + i * h; c.fillStyle = on ? f(i / (n - 1)) : '#2b3646'; if (skew) { c.beginPath(); c.roundRect(91, y, 12, h - 3, 2); c.fill(); } else c.fillRect(91, y, 12, h - 3); } };
+function text(c, d, near) { txt(c, '강남대로', 114, 35, 27, COL.white, { ko: 1 }); txt(c, d, 113, 88, 35, near || COL.white, { b: 1 }); const w = c.measureText(d).width; txt(c, 'm', 113 + w + 6, 88, 22, near || '#c9d5e4', { b: 1 }); }
+const K = {
+  A: ['A. 매끈한 흰색', '둥글게 꺾인 단색 화살표. 낮에 가장 또렷함', (c, near) => { shape(c, near ? BL : '#f4f7fb', 18, 3); cells(c, near ? 1 : 4, () => BL, 1); text(c, near ? '50' : '300', near && '#6db4ff'); }],
+  B: ['B. 유리', '게이지와 같은 느낌. 출발은 짙은 파랑, 화살촉은 밝게, 가장자리에 흰 선', (c, near) => { if (near) { c.save(); c.shadowColor = '#3f9dff'; c.shadowBlur = 40; shape(c, '#1f86ff', 18, 3); c.restore(); }
+    shape(c, along(c, [[0, '#9fb8d6'], [.5, '#ffffff'], [1, '#ffffff']]), 18, 3); shape(c, along(c, near ? [[0, '#1f86ff'], [.5, '#58b4ff'], [1, '#e6f7ff']] : [[0, '#0b3f8f'], [.5, '#1f86ff'], [1, '#bfe6ff']]), 14.4, 1.2); cells(c, near ? 1 : 4, (q) => ['#bfe6ff', '#8accff', '#58b4ff', '#3a9cff', '#1f86ff', '#1a72e0', '#155fc0'][Math.round(q * 6)], 1); text(c, near ? '50' : '300', near && '#8accff'); }],
+  C: ['C. 각진 모양', '모서리를 사선으로 자르고, 게이지 칸도 기울여 연비·RPM 게이지와 결을 맞춤', (c, near) => { const g = c.createLinearGradient(80, 88, 14, 30); (near ? [[0, '#0b3f8f'], [.6, BL], [1, '#6db4ff']] : [[0, '#8f99a8'], [.55, '#f4f7fb'], [1, '#ffffff']]).forEach(([a, b]) => g.addColorStop(a, b));
+    poly(c, [[12, 38], [41, 12], [41, 29], [66, 29], [81, 44], [81, 88], [63, 88], [63, 51], [59, 47], [41, 47], [41, 64]], g);
+    for (let i = 0; i < 7; i++) { const st = 75.5 / 7, y = 12 + i * st, h = st - 3; poly(c, [[90, y + 3.5], [103, y], [103, y + h], [90, y + h + 3.5]], i >= 7 - (near ? 1 : 4) ? BL : '#2b3646'); } text(c, near ? '50' : '300', near && '#6db4ff'); }],
+};
+const big = (draw, near) => { const c = cv(W * 4.4, 100 * 4.4), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.scale(4.4, 4.4); draw(g, near); return c; };
+(async () => { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const G = document.getElementById('g'), S = document.createElement('div'); S.className = 's';
+  for (const k of 'ABC') { const [t, d, f] = K[k]; G.insertAdjacentHTML('beforeend', `<h2>${t}</h2><p>${d}. 왼쪽은 300 m, 오른쪽은 회전 직전</p>`); const r = document.createElement('div'); r.className = 'r'; r.append(big(f, 0), big(f, 1)); G.append(r);
+    const b = big(f, 0), o = cv(W, H), q = o.getContext('2d'); q.imageSmoothingQuality = 'high'; q.drawImage(b, 0, 0, W, H); S.append(o); }
+  G.insertAdjacentHTML('beforeend', '<h2>실제 HUD 픽셀 (A, B, C)</h2><p>차에서 보일 선명도에 가까움</p>'); G.append(S); })();
+</script>
