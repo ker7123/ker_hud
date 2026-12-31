@@ -28,10 +28,12 @@ function blindCar(c, o, bot, col) {
   [9, 15, 21].forEach((R) => bow(c, [[cx + R * Math.cos(a), cy - R * Math.sin(a)], [cx + R * e, cy], [cx + R * Math.cos(a), cy + R * Math.sin(a)]], 2.8, col)); c.restore();
 }
 /** Cruise control on our lane, before the car: the set speed over our roof, then the four distance steps lying on the road (set ones filled, the others outlines). a: { set, gap: 1-4, on, col } */
+let ACCBIG = 1;
 function accRoad(c, a) {
-  const col = a.on ? a.col || '#ffffff' : '#7c828b', q = (l, z) => [rx(l, yAt(z)), yAt(z)];
-  [14.6, 17.1, 20.2, 24].forEach((z, i) => { const z1 = z + 1.35 + i * .3, P = [q(-.36, z), q(.36, z), q(.36, z1), q(-.36, z1)]; if (a.on && i < a.gap) { c.save(); c.shadowColor = col; c.shadowBlur = 4 * c.getTransform().d; poly(c, P, col); c.restore(); } else { c.strokeStyle = col + '80'; c.lineWidth = .7; c.beginPath(); P.forEach((v, k) => (k ? c.lineTo(...v) : c.moveTo(...v))); c.closePath(); c.stroke(); } });
-  const y = yAt(10.2); c.save(); c.translate(C0, y); c.scale(1, .82); txt(c, a.set, 0, 0, 17 * CAMF / .762, col, { b: 1, a: 'center' }); c.restore();
+  const col = a.on ? a.col || '#ffffff' : '#8b919a', f = CAMF / .762, lit = (P, on) => { if (on) { c.save(); c.shadowColor = col; c.shadowBlur = 1.6 * c.getTransform().d; poly(c, P, col); c.restore(); } else { c.strokeStyle = col + 'a0'; c.lineWidth = .8; c.beginPath(); P.forEach((v, k) => (k ? c.lineTo(...v) : c.moveTo(...v))); c.closePath(); c.stroke(); } };
+  if (ACCBIG) { const y0 = yAt(10.2) + 1.5; for (let i = 0; i < 4; i++) { const y = y0 - (18.8 + i * 7.3) * f, h = (4.1 - i * .15) * f, w = .4 - i * .01; lit([[rx(-w, y), y], [rx(w, y), y], [rx(w, y - h), y - h], [rx(-w, y - h), y - h]], a.on && i < a.gap); } txt(c, a.set, C0, y0, 20.5 * f, col, { b: 1, a: 'center' }); return; }
+  const q = (l, z) => [rx(l, yAt(z)), yAt(z)]; [14.6, 17.1, 20.2, 24].forEach((z, i) => { const z1 = z + 1.35 + i * .3; lit([q(-.36, z), q(.36, z), q(.36, z1), q(-.36, z1)], a.on && i < a.gap); });
+  c.save(); c.translate(C0, yAt(10.2)); c.scale(1, .82); txt(c, a.set, 0, 0, 17 * f, col, { b: 1, a: 'center' }); c.restore();
 }
 /** st: { lead: {z, warn}, cars: [[name, z]], cross: -1 | 1 (the line we run over), blind: {side, warn} }; warn: 1 yellow, 2 red. */
 function roadState(c, st, top, bot, cw) {

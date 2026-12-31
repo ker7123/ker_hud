@@ -20,7 +20,7 @@ function roadCar(c, car, top, bot, cw, st) {
   rd(-1.5, 1.5, top, bot, fade('#1f232a'));
   // the lines as the camera reads them, left to right: solid, dash, center (double yellow), or null; steering assist on: a green glow, unbroken, under our lane's two
   const kinds = st && st.lines || ['solid', 'dash', 'dash', 'solid'], line = (l, w, z0, z1, col) => { const a = Math.max(top, yAt(z1)), b = Math.min(bot, yAt(z0)); if (b > a) rd(l - w, l + w, a, b, fade(col)); };
-  if (st && st.assist) [-.5, .5].forEach((l) => { for (let i = 14; i > 0; i--) { c.globalAlpha = .02 + .0085 * (14 - i); line(l, .026 + i * .0095, -4, 400, '#2fe07f'); } c.globalAlpha = .5; line(l, .03, -4, 400, '#35e584'); c.globalAlpha = 1; });
+  if (st && st.assist) for (let y = top; y < bot; y += .25) { const u = (y - top) / (bot - top), a = Math.min(1, u / .3) * Math.min(1, (1 - u) / .1), w = .15 * laneW(y) + .6; [-.5, .5].forEach((l) => { const x = rx(l, y), g = c.createLinearGradient(x - w, 0, x + w, 0); for (let i = 0; i <= 12; i++) { const d = (i / 6 - 1) * 2.3, k = Math.exp(-d * d) - .005; g.addColorStop(i / 12, `rgba(47,224,127,${Math.max(0, a * k * .92)})`); } c.fillStyle = g; c.fillRect(x - w, y, 2 * w, .25); }); }      // strongest in the middle, gone at its sides: no edge to be seen
   [-1.5, -.5, .5, 1.5].forEach((l, i) => { const k = kinds[i]; if (k === 'solid') line(l, .028, -4, 400, '#eef4fc'); if (k === 'center') line(l, .017, -4, 400, '#1f232a'); if (k === 'center') [-.034, .034].forEach((d) => line(l + d, .017, -4, 400, '#f0b429')); if (k === 'dash') for (let z = -.6; z < 130; z += 9) line(l, .028, z, z + 4.2, '#eef4fc'); });
   if (st) roadState(c, st, top, bot, cw);
   c.imageSmoothingQuality = 'high'; if (st && st.blink) car = CARS['own-blink-r']; c.drawImage(car, C0 + (st && st.shift || 0) * laneW(bot - 8) - cw / 2, bot - 8 - cw * 1.0125 - .2, cw, cw * 1.0125);
@@ -55,7 +55,7 @@ function economy(c) {
   txt(c, 'Ø 12.5', R, 86, 16, GREY, { a: 'right' });
 }
 function speed(c) { txt(c, '87', 218, 269, 36, '#62666d', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#62666d', { ko: 1 }); }
-const ROAD = { lead: { z: 19 }, cars: [['left-big', 10], ['truck', 34], ['farright', 30]] }, ROADACC = { lead: { z: 31 }, cars: [['left-big', 10], ['truck', 40], ['farright', 26]], acc: { set: '110', gap: 3, on: 1 }, assist: 1 };      // cars around, as an example: COMFORT and ECO PRO, SPORT
+const ROAD = { lead: { z: 19 }, cars: [['left-big', 10], ['truck', 34], ['farright', 30]] }, ROADACC = { lead: { z: 38 }, cars: [['left-big', 10], ['truck', 40], ['farright', 26]], acc: { set: '110', gap: 3, on: 1 }, assist: 1 };      // cars around, as an example: COMFORT and ECO PRO, SPORT
 const NEXT = { kind: 'right', d: '200', u: 'm', road: '테헤란로' }, CAM = { d: Q.get('cam') || '420', u: Q.get('camu') || 'm', f: .7 }, ZONE = { avg: Q.get('avg') || '102', d: Q.get('zone') || '3.2', u: 'km', f: .55, over: 1 };
 /** The names of the places over a darkened screen; own(box, sl) adds the mode's. */
 function names(c, own) {
