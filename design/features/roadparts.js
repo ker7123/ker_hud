@@ -10,6 +10,22 @@ function other(c, n, z, glow, mirror) {
   const v = SEEN[n], r = CAMF * (D + v.Z) / (D + z), [bx, by, bw, bh] = v.box, x = (bx - CX) * r, y = V + (by - HY) * r, w = bw * r, h = bh * r;
   c.save(); c.translate(C0, 0); if (mirror) c.scale(-1, 1); c.imageSmoothingQuality = 'high'; if (glow) { c.shadowColor = glow; c.shadowBlur = 9 * c.getTransform().d; c.drawImage(CARS[n], x, y, w, h); } c.shadowColor = 'transparent'; c.drawImage(CARS[n], x, y, w, h); c.restore();
 }
+/** A bow through three points, thick in the middle and pointed at its ends, with a glow. */
+function bow(c, [p0, p1, p2], wide, col) {
+  const L = [], O = [], n = 28; for (let i = 0; i <= n; i++) { const u = i / n, v = 1 - u, q = (a) => v * v * p0[a] + 2 * v * u * p1[a] + u * u * p2[a], dx = 2 * v * (p1[0] - p0[0]) + 2 * u * (p2[0] - p1[0]), dy = 2 * v * (p1[1] - p0[1]) + 2 * u * (p2[1] - p1[1]), m = Math.hypot(dx, dy), w = wide / 2 * Math.pow(Math.sin(Math.PI * (.04 + .92 * u)), .6); L.push([q(0) - dy / m * w, q(1) + dx / m * w]); O.unshift([q(0) + dy / m * w, q(1) - dx / m * w]); }
+  c.save(); c.shadowColor = col; c.shadowBlur = 8 * c.getTransform().d; poly(c, L.concat(O), col); c.shadowColor = 'transparent'; poly(c, L.concat(O), col); c.restore();
+}
+/** The car in the blind spot: beside and behind us (its rear BZ metres from our rear), so only its front part shows and goes out downwards with the lane lines. Its warning: a bow round its corner towards us (WAVES: waves from our corner instead). */
+const BZ = -2.1; let WAVES = 0;
+function blindCar(c, o, bot, col) {
+  const v = SEEN['right-big'], r = CAMF * (D + v.Z) / (D + BZ), [bx, by, bw, bh] = v.box, x = (bx - CX) * r - 7 * CAMF / .762, y = V + (by - HY) * r, w = bw * r * .94, h = bh * r * .94, m = c.getTransform(), l = cv(c.canvas.width, c.canvas.height), q = l.getContext('2d');
+  q.setTransform(m); q.translate(C0, 0); if (o.side < 0) q.scale(-1, 1); q.imageSmoothingQuality = 'high'; q.drawImage(CARS['right-big'], x, y, w, h); q.globalCompositeOperation = 'source-atop'; const g = q.createLinearGradient(0, y + h * .12, 0, bot - 3); [[0, 0], [.4, .22], [.72, .7], [1, 1]].forEach(([a, k]) => g.addColorStop(a, `rgba(0,0,0,${k})`)); q.fillStyle = g; q.fillRect(-VW, 0, 2 * VW, VH);      // into the dark, not see-through: the lines stay hidden behind it
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(l, 0, 0); c.restore(); if (!o.warn) return;
+  c.save(); c.translate(C0, 0); if (o.side < 0) c.scale(-1, 1);
+  if (WAVES) { const cx = 25 * CAMF / .762, cy = bot - 26; [9, 15, 21].forEach((R) => { const a = -.75, b = .75, e = 1 / Math.cos((b - a) / 2); bow(c, [[cx + R * Math.cos(a), cy + R * Math.sin(a)], [cx + R * e, cy], [cx + R * Math.cos(b), cy + R * Math.sin(b)]], 2.8, col); }); }
+  else bow(c, [[x - w * .075, y + h * .44], [x - w * .1, y - h * .13], [x + w * .32, y - h * .15]], 4, col);
+  c.restore();
+}
 /** st: { lead: {z, warn}, cars: [[name, z]], cross: -1 | 1 (the line we run over), blind: {side, warn} }; warn: 1 yellow, 2 red. */
 function roadState(c, st, top, bot, cw) {
   const strip = (l0, l1, y0, y1, f) => poly(c, [[rx(l0, y0), y0], [rx(l1, y0), y0], [rx(l1, y1), y1], [rx(l0, y1), y1]], f), tone = (w) => (w > 1 ? ACT : CARE), end = bot - 8;
@@ -18,7 +34,6 @@ function roadState(c, st, top, bot, cw) {
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(l, 0, 0); c.restore(); }
   if (st.cross) { const s = st.cross, k = ACT, y0 = top + 12; for (let i = 0; i < 24; i++) { const a = Math.round(120 * Math.pow(1 - i / 24, 1.6)).toString(16).padStart(2, '0'), p = s * (.5 - i * .02), q = s * (.5 - (i + 1.05) * .02), g = c.createLinearGradient(0, y0, 0, bot); g.addColorStop(0, k + '00'); g.addColorStop(.35, k + a); g.addColorStop(.9, k + a); g.addColorStop(1, k + '00'); strip(Math.min(p, q), Math.max(p, q), y0, bot, g); }
     const g = c.createLinearGradient(0, y0, 0, bot); g.addColorStop(0, k + '00'); g.addColorStop(.25, k); g.addColorStop(.9, k); g.addColorStop(1, k + '00'); c.save(); c.shadowColor = k; c.shadowBlur = 8 * c.getTransform().d; strip(s * .5 - .035, s * .5 + .035, y0, bot, g); c.restore(); }
-  if (st.blind) { const s = st.blind.side, k = tone(st.blind.warn), y = yAt(3.9), r = laneW(y) * .55, g = c.createRadialGradient(0, 0, 0, 0, 0, r); [[0, 'c8'], [.45, '90'], [.75, '38'], [1, '00']].forEach(([a, h]) => g.addColorStop(a, k + h)); c.save(); c.translate(rx(s, y), y); c.scale(1, .34); c.fillStyle = g; c.fillRect(-r, -r, 2 * r, 2 * r); c.restore(); }      // light on the ground under it
-  const all = (st.cars || []).slice(); if (st.lead) all.push(['lead-big', st.lead.z, st.lead.warn ? tone(st.lead.warn) : null]); if (st.blind) all.push(['right-big', 2.6, tone(st.blind.warn), st.blind.side < 0]);
-  all.sort((a, b) => b[1] - a[1]).forEach((v) => other(c, ...v));
+  const all = (st.cars || []).slice(); if (st.lead) all.push(['lead-big', st.lead.z, st.lead.warn ? tone(st.lead.warn) : null]);
+  all.sort((a, b) => b[1] - a[1]).forEach((v) => other(c, ...v)); if (st.blind) blindCar(c, st.blind, bot, tone(st.blind.warn));
 }
