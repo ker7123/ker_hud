@@ -6,6 +6,6 @@ body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;w
 <script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="navparts.js"></script><script>
 const pic = (o, P) => { const k = 4.4, c = cv(250 * k, 136 * k), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.scale(k, k); navBlock(g, o, P); camIcon(g, 12, 106, 1, COL.amber); txt(g, '420 m', 50, 125, 28, COL.amber, { b: 1 }); return c; };
 (async () => { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1')));
-  [['컴포트', NAVBLUE], ['스포츠 · 스포츠+', NAVRED], ['에코', NAVCYAN]].forEach(([n, P]) => { const R = document.getElementById('r'), p = document.createElement('p'); p.textContent = n; const a = pic({ kind: 'left', road: '강남대로', d: '300', lit: 4 }, P); R.append(p, a, pic({ kind: 'exit', road: '판교IC', d: '50', lit: 1, near: 1 }, P)); document.getElementById('d').append(day(a)); });
+  [['컴포트', NAVBLUE], ['스포츠 · 스포츠+', NAVRED], ['에코', NAVCYAN]].forEach(([n, P]) => { const R = document.getElementById('r'), p = document.createElement('p'); p.textContent = n; const a = pic({ kind: 'left', road: '강남대로', d: '300', f: .6 }, P); R.append(p, a, pic({ kind: 'exit', road: '판교IC', d: '50', f: .1, near: 1 }, P)); document.getElementById('d').append(day(a)); });
   document.querySelectorAll('canvas').forEach((c) => { c.style.height = '299px'; }); })();
 </script>

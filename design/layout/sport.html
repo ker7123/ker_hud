@@ -10,14 +10,14 @@ function rpm(c, o) {
   st(y0, y1, 0, w, '#4a4f58'); const g = c.createLinearGradient(0, y1, 0, yv); g.addColorStop(0, o.lo); g.addColorStop(.6, o.mid); g.addColorStop(1, o.hi); st(yv, y1, 0, w, g);
   st(Y(6.5), y1, w + 1.5, 4, '#e4e4e4'); st(Y(7), Y(6.5) - 1, w + 1.5, 4, '#fc9500'); st(y0, Y(7) - 1, w + 1.5, 4, '#ff2020');
   for (let n = 0; n <= 7; n++) { const y = Y(n), on = Math.abs(n - o.rpm) <= .5; if (n) st(y - .75, y + .75, 0, w, '#0a0f18'); txt(c, String(n), gx(y) - (on ? 9 : 6), n ? y + 5 : y, on ? 17 : 13, on ? '#ffffff' : '#a9bccb', { a: 'right', b: on }); }
-  c.fillStyle = '#fff'; c.fillRect(gx(yv) - 3, yv - 1, w + 16, 2);
+  { const x = gx(yv) - 3; needle(c, [[x, yv - 1], [x + w + 16, yv - 1], [x + w + 16, yv + 1], [x, yv + 1]], o.mid); }
   txt(c, o.gear, R, 46, 44, COL.white, { b: 1, a: 'right' }); txt(c, o.mode, R, 66, 15, o.tag, { a: 'right' });
 }
 /** Torque and power under the car: two long bars, no live figures; ker_cluster's units and scales (60 kg.m, 400 PS). */
 function force(c, o) {
   [[o.tq, 60, 'kg.m', '토크', 192], [o.ps, 400, 'PS', '마력', 234]].forEach(([v, max, u, k, y]) => { const x = 280, w = 184, h = 14, f = v / max;
     const bar = (a, b, yy, hh, col) => { const s0 = (yy - y) * .436, s1 = (yy + hh - y) * .436; poly(c, [[x + w * a + s0, yy], [x + w * b + s0, yy], [x + w * b + s1, yy + hh], [x + w * a + s1, yy + hh]], col); }, g = c.createLinearGradient(x, 0, x + w * f, 0); g.addColorStop(0, o.lo); g.addColorStop(.6, o.mid); g.addColorStop(1, o.hi);
-    bar(0, 1, y, h, '#4a4f58'); bar(0, f, y, h, g); [.25, .5, .75].forEach((q) => bar(q - .004, q + .004, y, h, '#0a0f18')); bar(0, 1, y + h + 1.5, 3, '#e4e4e4'); bar(f - .006, f + .006, y - 3, h + 6, '#ffffff');
+    bar(0, 1, y, h, '#4a4f58'); bar(0, f, y, h, g); [.25, .5, .75].forEach((q) => bar(q - .004, q + .004, y, h, '#0a0f18')); bar(0, 1, y + h + 1.5, 3, '#e4e4e4'); { const p = x + w * f, s0 = -3 * .436, s1 = (h + 3) * .436; needle(c, [[p - 1.1 + s0, y - 3], [p + 1.1 + s0, y - 3], [p + 1.1 + s1, y + h + 3], [p - 1.1 + s1, y + h + 3]], o.mid); }
     [.25, .5, .75, 1].forEach((q) => txt(c, String(max * q), x + w * q + 9, y + 31, 13, '#a9bccb', { a: 'center' }));
     txt(c, k, 240, y + 12, 15, '#e3eaf3', { ko: 1 }); txt(c, u, 240, y + 30, 13, '#a9bccb'); });
 }

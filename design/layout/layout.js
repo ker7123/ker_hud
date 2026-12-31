@@ -24,7 +24,7 @@ function light(c) {
   ['#ff3b30', '#33302a', '#26332c', '#26332c'].forEach((f, i) => { c.fillStyle = f; c.beginPath(); c.arc(C0 - 36 + i * 24, 26, 9.5, 0, 7); c.fill(); }); arrow(c, 'left', C0 + 12 - 5.6, 26 - 7, 13, '#4d5f55');
 }
 function left(c, cam, warn, P) {
-  navBlock(c, { kind: 'left', road: NAV_ROAD, d: NAV_DIST, u: NAV_UNIT, lit: 4 }, P);
+  navBlock(c, { kind: 'left', road: NAV_ROAD, d: NAV_DIST, u: NAV_UNIT, f: .6 }, P);
   // outside temperature, clock
   txt(c, '10:42', M, 218, 20, '#c9d5e4'); txt(c, '24.5°C', 172, 218, 20, '#c9d5e4', { a: 'right' });
   // speed camera under the navigation: metres left; average-speed zone: average, then what is left of it
@@ -45,7 +45,7 @@ function economy(c) {
   st(y0, Y(.8) - 1, 0, w, '#5b6068'); const g = c.createLinearGradient(0, y0, 0, yv); TH.fill.forEach((q, i) => g.addColorStop(i / (TH.fill.length - 1), q)); st(y0, yv, 0, w, g); st(y0, Y(.8) - 1, w + 1.5, 4, '#e4e4e4');
   st(Y(.8) + 1, y1, 0, w, '#5b6068'); st(Y(.8) + 1, y1, w + 1.5, 4, '#00c8ff');
   [0, 15, 30, 45].forEach((n) => { const y = Y(n / 75); if (n) st(y - .75, y + .75, 0, w, '#0a0f18'); txt(c, String(n), gx(y) - 5, n ? y + 5 : y + 10, 13, TH.num, { a: 'right' }); });
-  c.fillStyle = '#fff'; c.fillRect(gx(yv) - 3, yv - 1, w + 16, 2);
+  { const x = gx(yv) - 3; needle(c, [[x, yv - 1], [x + w + 16, yv - 1], [x + w + 16, yv + 1], [x, yv + 1]], TH.nav.glow); }
   txt(c, '12.3', R, 40, 28, COL.white, { b: 1, a: 'right' }); txt(c, 'km/L', R, 57, 13, TH.unit, { a: 'right' });
   txt(c, 'Ø 12.5', R, 86, 16, TH.num, { a: 'right' });
 }
