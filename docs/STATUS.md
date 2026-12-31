@@ -71,6 +71,7 @@ BMW X4 M40i(2020, G02, LCI 전) MGU / iDrive 7용 올인원 HUD. **혼자 쓰는
 | 모드·기어·토크·속도·RPM | ker_tools `docs/LOG-NOTES.md`, ker_cluster `docs/CLUSTER-APP.md` | 대부분 확인 |
 | ACC | `DisplayDataServer.functionalLibraryData` 후보. FASuS 그룹 2는 12-15 주행에서 0건 | **미확인.** KER Log 1.8.0으로 확인 예정 |
 | 신호등 | 0xD536 | 미확인 |
+| 길안내(회전 방향, 거리, 도로 이름) | **안드로이드 오토 길안내가 순정 HUD에도 나옴**(사용자 확인) → 화면 캡처보다 먼저 차 안의 신호를 찾을 것. 단서: `AndroidAutoProjectedManager`의 `projectedGuidanceActive`, `projectedGuidanceMetadataAvailable`(ker_tools `camprobe.js` 목록에 있음, 있다/없다만 알려 주는 것으로 보임). 실제 방향·거리가 실린 신호는 아직 못 찾음. 순정 HUD의 길안내 자리도 재지 않음 → 우리 배치와 겹치는지 확인 필요 | 미착수 |
 | 차선안내 | 안드로이드 오토는 보내지 않음 → 센터 화면 캡처를 읽어 다시 그림(초당 1~2번). 네이버의 표시 위치를 몰라 캡처 5~10장 필요. ker_aa_map 샘플 수집은 왼쪽 위 회전 카드를 저장하지 않음 | 미착수 |
 
 - 뒤차와 옆차의 실제 위치는 받을 수 없음. 차선은 끊길 때가 많음(다른 분 시내 주행 38%) → 잡힌 선만, 유효 거리까지만 또렷하게, 끊기면 최대 3초 유지 후 흐리게.
