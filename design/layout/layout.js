@@ -23,15 +23,15 @@ function light(c) {
   c.fillStyle = '#131a26'; c.strokeStyle = '#7d8ca3'; c.lineWidth = 1.2; c.beginPath(); c.roundRect(C0 - 52, 12, 104, 28, 14); c.fill(); c.stroke();
   ['#ff3b30', '#33302a', '#26332c', '#26332c'].forEach((f, i) => { c.fillStyle = f; c.beginPath(); c.arc(C0 - 36 + i * 24, 26, 9.5, 0, 7); c.fill(); }); arrow(c, 'left', C0 + 12 - 5.6, 26 - 7, 13, '#4d5f55');
 }
-function left(c, cam, warn, P) {
+function left(c, cam, next, P) {
   navBlock(c, { kind: 'left', road: NAV_ROAD, d: NAV_DIST, u: NAV_UNIT, f: .6 }, P);
   // outside temperature, clock
   txt(c, '10:42', M, 218, 20, '#c9d5e4'); txt(c, '24.5°C', 172, 218, 20, '#c9d5e4', { a: 'right' });
   // speed camera or average-speed zone under the navigation
   if (cam) camRow(c, cam, 1);
-  // speed limit where BMW's own sign stands; danger warning in the free place over the clock
+  // speed limit where BMW's own sign stands; the turn after the next in the place over the clock
   sign(c, 61.5, 248, 21, '100', false);
-  if (warn) { triangle(c, 32, 146, 34, COL.amber); txt(c, warn, 62, 175, 25, COL.white, { ko: 1 }); }
+  if (next) navNext(c, next, P);
 }
 function lanes(c) {
   // lanes
@@ -48,18 +48,18 @@ function economy(c) {
   txt(c, 'Ø 12.5', R, 86, 16, TH.num, { a: 'right' });
 }
 function speed(c) { txt(c, '87', 218, 269, 36, '#5d6878', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#5d6878', { ko: 1 }); }
-const CAM = { d: Q.get('cam') || '420', u: Q.get('camu') || 'm', f: .7 }, ZONE = { avg: Q.get('avg') || '102', d: Q.get('zone') || '3.2', u: 'km', f: .55, over: 1 };
+const NEXT = { kind: 'right', d: '200', u: 'm', road: '테헤란로' }, CAM = { d: Q.get('cam') || '420', u: Q.get('camu') || 'm', f: .7 }, ZONE = { avg: Q.get('avg') || '102', d: Q.get('zone') || '3.2', u: 'km', f: .55, over: 1 };
 /** The names of the places over a darkened screen; own(box, sl) adds the mode's. */
 function names(c, own) {
   c.fillStyle = '#000000c4'; c.fillRect(0, 0, VW, VH);
   const box = (x, y, w, h, col, t, tx, ty, dash) => { c.save(); c.strokeStyle = col; c.lineWidth = 1.3; if (dash) c.setLineDash([4, 3]); c.strokeRect(x, y, w, h); c.restore(); if (t) txt(c, t, tx, ty, 13, col, { ko: 1 }); };
   const sl = (a, b, y0, y1, col) => { c.strokeStyle = col; c.lineWidth = 1.3; c.beginPath(); c.moveTo(a(y0), y0); c.lineTo(b(y0), y0); c.lineTo(b(y1), y1); c.lineTo(a(y1), y1); c.closePath(); c.stroke(); };
-  box(109, 73, 112, 155, '#3ddc84', '', 0, 0, 1); box(34, 225, 55, 54, '#ffb21f', '', 0, 0, 1); txt(c, '제한속도', 38, 253, 13, '#ffb21f', { ko: 1 }); box(9, 137, 172, 45, '#ff5ad1', '위험 경고', 32, 164); box(103, 228, 124, 51, '#4aa3ff');
+  box(109, 73, 112, 155, '#3ddc84', '', 0, 0, 1); box(34, 225, 55, 54, '#ffb21f', '', 0, 0, 1); txt(c, '제한속도', 38, 253, 13, '#ffb21f', { ko: 1 }); box(9, 137, 172, 45, '#ff5ad1', '다음다음 안내', 32, 164); box(103, 228, 124, 51, '#4aa3ff');
   box(9, 9, 229, 82, '#ffe14d', '', 0, 0); txt(c, '길안내', 114, 54, 13, '#ffe14d', { ko: 1 }); box(9, 200, 167, 22, '#ffe14d', '시간 · 온도', 12, 196); box(9, 98, 220, 34, '#ff6b6b', '단속 카메라', 154, 120);
   own(box, sl);
 }
 /** COMFORT and ECO PRO: one layout, two colour sets. */
-function calm(c, car, cam, warn, theme) { TH = theme || BLUE; roadCar(c, car, 50, 216, 64); light(c); left(c, cam, warn, TH.nav); lanes(c); economy(c); speed(c); TH = BLUE; }
+function calm(c, car, cam, next, theme) { TH = theme || BLUE; roadCar(c, car, 50, 216, 64); light(c); left(c, cam, next, TH.nav); lanes(c); economy(c); speed(c); TH = BLUE; }
 /** panels: [canvas id, draw(c, car)] */
 async function show(panels) { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const car = await load('../parts/own.png');
   for (const [id, draw] of panels) { const c = document.getElementById(id).getContext('2d'); c.scale(4, 4); c.fillStyle = '#000'; c.fillRect(0, 0, VW, VH); draw(c, car); } }

@@ -77,3 +77,9 @@ function navBlock(c, o, P) {
   c.fillStyle = '#e4e4e4'; c.fillRect(x + w + 1.5, y0, 2.5, y1 - y0); needle(c, [[x - 2.5, y - 1], [x + w + 6, y - 1], [x + w + 6, y + 1], [x - 2.5, y + 1]], P.glow);
   const col = o.near ? P.text : null; txt(c, o.road, 114, 35, 27, COL.white, { ko: 1 }); txt(c, o.d, 113, 88, 35, col || COL.white, { b: 1 }); const tw = c.measureText(o.d).width; txt(c, o.u || 'm', 113 + tw + 6, 88, 22, col || '#c9d5e4', { b: 1 });
 }
+/** The turn after the next, under the camera row: x 12-205, y 138-182. Quieter than the turn itself: small sign, no gauge. o: { kind, d, u, road }. two: with the road's name, on two lines. */
+function navNext(c, o, P, two) {
+  const k = .47, sx = two ? 12 : 63; c.save(); c.translate(sx - 12 * k, 160 - 50 * k); c.scale(k, k); navSign(c, o.kind, P, o.no); c.restore();
+  const x = two ? 56 : 107, y = two ? 179 : 170, sz = two ? 22 : 27; txt(c, two ? '이어서 ' + o.road : '이어서', two ? 56 : 12, two ? 156 : 166, two ? 15 : 16, '#c9d5e4', { ko: 1 });
+  txt(c, o.d, x, y, sz, COL.white, { b: 1 }); const w = c.measureText(o.d).width; txt(c, o.u || 'm', x + w + 5, y, Math.round(sz * .64), '#c9d5e4', { b: 1 });
+}
