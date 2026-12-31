@@ -18,8 +18,8 @@ function roadCar(c, car, top, bot, cw, st) {
   const rd = (l0, l1, y0, y1, f) => poly(c, [[rx(l0, y0), y0], [rx(l1, y0), y0], [rx(l1, y1), y1], [rx(l0, y1), y1]], f);
   const fade = (col) => { const g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, col + '00'); g.addColorStop(.3, col + 'cc'); g.addColorStop(.9, col + 'ff'); g.addColorStop(1, col + '00'); return g; };
   rd(-1.5, 1.5, top, bot, fade('#1f232a'));
-  const line = (l, z0, z1) => { const a = Math.max(top, yAt(z1)), b = Math.min(bot, yAt(z0)); if (b > a) rd(l - .028, l + .028, a, b, fade('#eef4fc')); };
-  [-1.5, 1.5].forEach((l) => line(l, -4, 400)); [-.5, .5].forEach((l) => { for (let z = -.6; z < 130; z += 9) line(l, z, z + 4.2); });
+  const line = (l, z0, z1, off) => { const a = Math.max(top, yAt(z1)), b = Math.min(bot, yAt(z0)); if (b > a) rd(l - .028, l + .028, a, b, fade(off ? '#4d535d' : '#eef4fc')); };
+  [-1.5, 1.5].forEach((l) => line(l, -4, 400)); [-.5, .5].forEach((l, i) => { const off = st && st.seen && !st.seen[i]; for (let z = -.6; z < 130; z += 9) line(l, z, z + 4.2, off); });      // st.seen: [left, right] our lane's lines as the camera has them; not seen = grey
   if (st) roadState(c, st, top, bot, cw);
   c.imageSmoothingQuality = 'high'; if (st && st.blink) car = CARS['own-blink-r']; c.drawImage(car, C0 + (st && st.shift || 0) * laneW(bot - 8) - cw / 2, bot - 8 - cw * 1.0125 - .2, cw, cw * 1.0125);
 }
@@ -53,7 +53,7 @@ function economy(c) {
   txt(c, 'Ø 12.5', R, 86, 16, GREY, { a: 'right' });
 }
 function speed(c) { txt(c, '87', 218, 269, 36, '#62666d', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#62666d', { ko: 1 }); }
-const ROAD = { lead: { z: 19 }, cars: [['left-big', 10], ['truck', 34], ['farright', 30]] }, ROADS = ROAD;      // cars around, as an example: COMFORT and ECO PRO, SPORT
+const ROAD = { lead: { z: 19 }, cars: [['left-big', 10], ['truck', 34], ['farright', 30]] }, ROADACC = { lead: { z: 31 }, cars: [['left-big', 10], ['truck', 40], ['farright', 26]], acc: { set: '110', gap: 3, on: 1 } };      // cars around, as an example: COMFORT and ECO PRO, SPORT
 const NEXT = { kind: 'right', d: '200', u: 'm', road: '테헤란로' }, CAM = { d: Q.get('cam') || '420', u: Q.get('camu') || 'm', f: .7 }, ZONE = { avg: Q.get('avg') || '102', d: Q.get('zone') || '3.2', u: 'km', f: .55, over: 1 };
 /** The names of the places over a darkened screen; own(box, sl) adds the mode's. */
 function names(c, own) {

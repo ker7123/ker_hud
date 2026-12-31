@@ -27,6 +27,12 @@ function blindCar(c, o, bot, col) {
   c.save(); c.translate(C0, 0); if (o.side < 0) c.scale(-1, 1); const cx = 25 * CAMF / .762, cy = bot - 26, a = .75, e = 1 / Math.cos(a);
   [9, 15, 21].forEach((R) => bow(c, [[cx + R * Math.cos(a), cy - R * Math.sin(a)], [cx + R * e, cy], [cx + R * Math.cos(a), cy + R * Math.sin(a)]], 2.8, col)); c.restore();
 }
+/** Cruise control on our lane, before the car: the set speed over our roof, then the four distance steps lying on the road (set ones filled, the others outlines). a: { set, gap: 1-4, on, col } */
+function accRoad(c, a) {
+  const col = a.on ? a.col || '#ffffff' : '#7c828b', q = (l, z) => [rx(l, yAt(z)), yAt(z)];
+  [14.6, 17.1, 20.2, 24].forEach((z, i) => { const z1 = z + 1.35 + i * .3, P = [q(-.36, z), q(.36, z), q(.36, z1), q(-.36, z1)]; if (a.on && i < a.gap) { c.save(); c.shadowColor = col; c.shadowBlur = 4 * c.getTransform().d; poly(c, P, col); c.restore(); } else { c.strokeStyle = col + '80'; c.lineWidth = .7; c.beginPath(); P.forEach((v, k) => (k ? c.lineTo(...v) : c.moveTo(...v))); c.closePath(); c.stroke(); } });
+  const y = yAt(10.2); c.save(); c.translate(C0, y); c.scale(1, .82); txt(c, a.set, 0, 0, 17 * CAMF / .762, col, { b: 1, a: 'center' }); c.restore();
+}
 /** st: { lead: {z, warn}, cars: [[name, z]], cross: -1 | 1 (the line we run over), blind: {side, warn} }; warn: 1 yellow, 2 red. */
 function roadState(c, st, top, bot, cw) {
   const strip = (l0, l1, y0, y1, f) => poly(c, [[rx(l0, y0), y0], [rx(l1, y0), y0], [rx(l1, y1), y1], [rx(l0, y1), y1]], f), tone = (w) => (w > 1 ? ACT : CARE), end = bot - 8;
@@ -35,6 +41,7 @@ function roadState(c, st, top, bot, cw) {
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(l, 0, 0); c.restore(); }
   if (st.cross) { const s = st.cross, k = ACT, y0 = top + 12; for (let i = 0; i < 24; i++) { const a = Math.round(120 * Math.pow(1 - i / 24, 1.6)).toString(16).padStart(2, '0'), p = s * (.5 - i * .02), q = s * (.5 - (i + 1.05) * .02), g = c.createLinearGradient(0, y0, 0, bot); g.addColorStop(0, k + '00'); g.addColorStop(.35, k + a); g.addColorStop(.9, k + a); g.addColorStop(1, k + '00'); strip(Math.min(p, q), Math.max(p, q), y0, bot, g); }
     const g = c.createLinearGradient(0, y0, 0, bot); g.addColorStop(0, k + '00'); g.addColorStop(.25, k); g.addColorStop(.9, k); g.addColorStop(1, k + '00'); c.save(); c.shadowColor = k; c.shadowBlur = 8 * c.getTransform().d; strip(s * .5 - .035, s * .5 + .035, y0, bot, g); c.restore(); }
+  if (st.acc) accRoad(c, st.acc);
   const all = (st.cars || []).slice(); if (st.lead) all.push(['lead-big', st.lead.z, st.lead.warn ? tone(st.lead.warn) : null]);
   all.sort((a, b) => b[1] - a[1]).forEach((v) => other(c, ...v)); if (st.blind) blindCar(c, st.blind, bot, tone(st.blind.warn));
 }
