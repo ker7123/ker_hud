@@ -13,6 +13,7 @@ const SIGNS = {
   slightleft: { name: '왼쪽 방향', path: 'M66 88V66Q66 56 59 49L35 25', tip: [22, 12], dir: 135 },
   slightright: { name: '오른쪽 방향', flip: 'slightleft' },
   forkleft: { name: '갈림길 왼쪽', flip: 'forkright' },
+  exitleft: { name: '왼쪽 출구', flip: 'exit' },
   exit: { name: '오른쪽 출구', path: 'M30 88V70Q30 60 37 53L65 25', tip: [78, 12], dir: 45, side: [27, 14] },
   round: { name: '회전교차로', path: 'M46.5 88V82C46.5 72 64 70 64 54C64 39 46.5 41 46.5 31V29', tip: [MX, 12], dir: 90, lw: 13, hw: 19, len: 21, ring: [46, 55, 17.5, Math.PI * .25, Math.PI * 1.62] },
   roundleft: { name: '회전교차로 왼쪽', path: 'M64 88V54A17.5 17.5 0 0 0 46.5 36.5H31', tip: [12, 36.5], dir: 180, lw: 13, hw: 19, len: 21, ring: [46.5, 54, 17.5, 0, Math.PI * 1.5] },
