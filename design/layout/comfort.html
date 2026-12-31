@@ -1,13 +1,13 @@
 <!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
 body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 6px}p{margin:0 0 14px;font-size:16px;color:#a9b4c2}canvas{width:1124px;height:560px;display:block;margin-bottom:28px}</style>
-<h1>컴포트 배치 5안</h1><p>① 과속카메라 앞: 남은 거리</p><canvas id="a" width="2248" height="1120"></canvas><p>② 구간단속: 평균 속도와 남은 거리</p><canvas id="d" width="2248" height="1120"></canvas><p>③ 자리 이름. 점선은 순정 자리</p><canvas id="b" width="2248" height="1120"></canvas>
+<h1>컴포트 배치 확정</h1><p>① 평소 + 과속카메라 앞</p><canvas id="a" width="2248" height="1120"></canvas><p>② 구간단속 + 위험 경고 (모든 자리가 찬 경우)</p><canvas id="d" width="2248" height="1120"></canvas><p>③ 자리 이름. 초록 점선은 순정 ACC 자리, 노란 점선은 순정 표지 자리</p><canvas id="b" width="2248" height="1120"></canvas>
 <script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script>
 // the road of this layout: vanishing point above the glass, our lane in the middle
 const C0 = 336, V = -100, B0 = 216, LW = 92, TOP = 50, rx = (l, y) => C0 + l * LW * (y - V) / (B0 - V);      // l: lanes from the middle
 const Q = new URLSearchParams(location.search), NAV_ROAD = Q.get('road') || '강남대로', NAV_DIST = Q.get('dist') || '300 m';
 const M = 12, R = VW - 10;
-function hud(c, car, cam) {
+function hud(c, car, cam, warn) {
   // road
   const rd = (l0, l1, y0, y1, f) => poly(c, [[rx(l0, y0), y0], [rx(l1, y0), y0], [rx(l1, y1), y1], [rx(l0, y1), y1]], f);
   const fade = (col) => { const g = c.createLinearGradient(0, TOP, 0, B0); g.addColorStop(0, col + '00'); g.addColorStop(.3, col + 'cc'); g.addColorStop(.9, col + 'ff'); g.addColorStop(1, col + '00'); return g; };
@@ -29,6 +29,9 @@ function hud(c, car, cam) {
   if (cam) { camIcon(c, M, cam.avg ? 107 : 106, cam.avg ? .84 : 1, COL.amber);
     if (cam.avg) { txt(c, '평균', 44, 125, 14, '#c9d5e4', { ko: 1 }); txt(c, cam.avg, 73, 125, 26, COL.white, { b: 1 }); txt(c, cam.dist, 226, 125, 21, COL.amber, { b: 1, a: 'right' }); }
     else txt(c, cam.dist, 50, 125, 28, COL.amber, { b: 1 }); }
+  // speed limit where BMW's own sign stands; danger warning in the free place over the clock
+  sign(c, 61.5, 248, 21, '80', false);
+  if (warn) { triangle(c, 32, 146, 34, COL.amber); txt(c, warn, 62, 175, 25, COL.white, { ko: 1 }); }
   // lanes
   ['left', 'up', 'up', 'right'].forEach((k, i) => { const w = 44, x = C0 - 88 + i * w; c.fillStyle = i ? '#1a2436' : COL.blue; c.fillRect(x + 1.5, 228, w - 3, 40); arrow(c, k, x + 7, 233, 30, i ? '#8c9cb6' : '#ffffff'); });
   // economy gauge of ker_cluster's COMFORT, leaning the other way: filled downwards, the last cell is recuperation
@@ -42,11 +45,11 @@ function hud(c, car, cam) {
 }
 function speed(c) { txt(c, '87', 218, 269, 36, '#5d6878', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#5d6878', { ko: 1 }); }
 function names(c) {
-  c.fillStyle = '#000000a8'; c.fillRect(0, 0, VW, VH);
+  c.fillStyle = '#000000c4'; c.fillRect(0, 0, VW, VH);
   const box = (x, y, w, h, col, t, tx, ty, dash) => { c.save(); c.strokeStyle = col; c.lineWidth = 1.3; if (dash) c.setLineDash([4, 3]); c.strokeRect(x, y, w, h); c.restore(); if (t) txt(c, t, tx, ty, 13, col, { ko: 1 }); };
   const sl = (a, b, y0, y1, col) => { c.strokeStyle = col; c.lineWidth = 1.3; c.beginPath(); c.moveTo(a(y0), y0); c.lineTo(b(y0), y0); c.lineTo(b(y1), y1); c.lineTo(a(y1), y1); c.closePath(); c.stroke(); };
-  box(109, 73, 112, 155, '#3ddc84', '순정 ACC', 140, 176, 1); box(34, 225, 55, 54, '#ffb21f', '순정 표지', 37, 257, 1); box(103, 228, 124, 51, '#4aa3ff');
-  box(9, 9, 229, 82, '#ffe14d', '', 0, 0); txt(c, '길안내', 114, 54, 13, '#ffe14d', { ko: 1 }); box(9, 200, 167, 22, '#ffe14d', '시간 · 온도', 12, 195); box(9, 98, 220, 34, '#ff6b6b', '단속 카메라', 12, 147);
+  box(109, 73, 112, 155, '#3ddc84', '', 0, 0, 1); box(34, 225, 55, 54, '#ffb21f', '', 0, 0, 1); txt(c, '제한속도', 38, 253, 13, '#ffb21f', { ko: 1 }); box(9, 137, 172, 45, '#ff5ad1', '위험 경고', 32, 164); box(103, 228, 124, 51, '#4aa3ff');
+  box(9, 9, 229, 82, '#ffe14d', '', 0, 0); txt(c, '길안내', 114, 54, 13, '#ffe14d', { ko: 1 }); box(9, 200, 167, 22, '#ffe14d', '시간 · 온도', 12, 196); box(9, 98, 220, 34, '#ff6b6b', '단속 카메라', 154, 120);
   sl((y) => rx(-1.5, y), (y) => rx(1.5, y), TOP, B0, '#ff6b6b'); txt(c, '도로', C0 - 13, 90, 13, '#ff6b6b', { ko: 1 }); box(C0 - 34, 141, 68, 68, '#ff6b6b'); txt(c, '내 차', C0 - 14, 180, 13, '#ffffff', { ko: 1 });
   box(C0 - 55, 9, 110, 34, '#c9a6ff', '신호등', 241, 30);
   box(C0 - 88, 226, 176, 44, '#ff9a4a', '차선안내', 430, 253);
@@ -54,5 +57,5 @@ function names(c) {
 }
 (async () => { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const car = await load('../parts/own.png');
   const CAM = { dist: Q.get('cam') || '420 m' }, ZONE = { avg: Q.get('avg') || '97', dist: Q.get('zone') || '3.2 km' };
-  for (const id of ['a', 'd', 'b']) { const c = document.getElementById(id).getContext('2d'); c.scale(4, 4); c.fillStyle = '#000'; c.fillRect(0, 0, VW, VH); hud(c, car, id === 'd' ? ZONE : CAM); speed(c); if (id === 'b') names(c); } document.title = 'ok'; })();
+  for (const id of ['a', 'd', 'b']) { const c = document.getElementById(id).getContext('2d'); c.scale(4, 4); c.fillStyle = '#000'; c.fillRect(0, 0, VW, VH); hud(c, car, id === 'd' ? ZONE : CAM, id === 'd' ? '앞차 주의' : ''); speed(c); if (id === 'b') names(c); } document.title = 'ok'; })();
 </script>
