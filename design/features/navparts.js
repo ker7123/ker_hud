@@ -1,6 +1,8 @@
 'use strict';
 // Navigation signs, the user's choice (glass, white inside, coloured rim). Box: x 12-81, y 12-88 of the HUD's visible part. On top of scene4base.js, scene4.js.
-const NAVBLUE = { rim: '#1f86ff', rimNear: '#58b4ff', foot: '#6db4ff', footNear: '#8accff', glow: '#3f9dff', text: '#8accff', cells: ['#e6f7ff', '#bfe6ff', '#8accff', '#58b4ff', '#3a9cff', '#1f86ff', '#1a72e0'] };
+const NAVBLUE = { rim: '#58b4ff', foot: '#8accff', glow: '#3f9dff', text: '#8accff', cells: ['#e6f7ff', '#bfe6ff', '#8accff', '#58b4ff', '#3a9cff', '#1f86ff', '#1a72e0'] };
+const NAVRED = { rim: '#ff7a5c', foot: '#ffb3a1', glow: '#ff5136', text: '#ffa08c', cells: ['#fff0ec', '#ffd5cb', '#ffb3a1', '#ff8d75', '#ff6a4e', '#f04a30', '#d03824'] };      // SPORT and SPORT+
+const NAVCYAN = { rim: '#45ddff', foot: '#8beaff', glow: '#1fcfff', text: '#7fe6ff', cells: ['#e9fdff', '#c4f6ff', '#8beaff', '#45ddff', '#1cc4e8', '#00a6cc', '#008db0'] };      // ECO PRO
 const DIM = '#46566e', MX = 46.5;
 /** path: SVG path of the way's middle, ending inside the head; tip, dir (degrees, 0 = right, 90 = up); under/over: drawn before/after; hw, lw: half head, way width. */
 const SIGNS = {
@@ -19,12 +21,14 @@ const SIGNS = {
   goal: { name: '목적지', pin: 1 },
   forkright: { name: '갈림길 오른쪽', path: 'M30 88V74C30 56 59 58 59 40V37', tip: [59, 12], dir: 90, side: [28, 14] },
 };
-function navSign(c, kind, near, P, no) {
+/** Every sign glows, always the same (the user's choice); only the metres and the gauge tell how near the turn is. */
+function navSign(c, kind, P, no) {
+  const blur = 9 * c.getTransform().d;
   let s = SIGNS[kind]; c.save(); if (s.flip) { c.translate(2 * MX, 0); c.scale(-1, 1); s = SIGNS[s.flip]; }
-  const lw = s.lw || 18, rim = near ? P.rimNear : P.rim, white = '#ffffff';
+  const lw = s.lw || 18, rim = P.rim, white = '#ffffff';
   if (s.pin) {
-    const pin = (r, y, k) => { c.beginPath(); c.arc(MX, 37, r, Math.PI * .86, Math.PI * 2.14); c.quadraticCurveTo(MX + r * .62, 37 + r * 1.1, MX, y); c.quadraticCurveTo(MX - r * .62, 37 + r * 1.1, MX - r * Math.cos(Math.PI * .14), 37 + r * Math.sin(Math.PI * .14)); c.closePath(); c.fillStyle = k; c.fill(); }, g = c.createLinearGradient(0, 88, 0, 14); g.addColorStop(0, near ? P.footNear : P.foot); g.addColorStop(.5, P.mid || '#eef6ff'); g.addColorStop(1, white);
-    c.save(); if (near) { c.shadowColor = P.glow; c.shadowBlur = 40; } pin(25, 88, rim); c.restore(); pin(23, 83.5, g); c.fillStyle = rim; c.beginPath(); c.arc(MX, 37, 9.5, 0, 7); c.fill(); c.restore(); return;
+    const pin = (r, y, k) => { c.beginPath(); c.arc(MX, 37, r, Math.PI * .86, Math.PI * 2.14); c.quadraticCurveTo(MX + r * .62, 37 + r * 1.1, MX, y); c.quadraticCurveTo(MX - r * .62, 37 + r * 1.1, MX - r * Math.cos(Math.PI * .14), 37 + r * Math.sin(Math.PI * .14)); c.closePath(); c.fillStyle = k; c.fill(); }, g = c.createLinearGradient(0, 88, 0, 14); g.addColorStop(0, P.foot); g.addColorStop(.5, white); g.addColorStop(1, white);
+    c.save(); c.shadowColor = P.glow; c.shadowBlur = blur; pin(25, 88, rim); c.restore(); pin(23, 83.5, g); c.fillStyle = rim; c.beginPath(); c.arc(MX, 37, 9.5, 0, 7); c.fill(); c.restore(); return;
   }
   if (s.side) { c.strokeStyle = DIM; c.lineWidth = 11; c.lineCap = 'butt'; c.beginPath(); c.moveTo(s.side[0], 80); c.lineTo(s.side[0], s.side[1]); c.stroke(); }
   if (s.ring) { c.strokeStyle = DIM; c.lineWidth = lw; c.beginPath(); c.arc(...s.ring); c.stroke(); }
@@ -32,8 +36,8 @@ function navSign(c, kind, near, P, no) {
   if (s.bar === 'under') { bar(); c.fillStyle = '#000'; c.fillRect(MX - 13, 50, 26, 25); }
   const a = s.dir * Math.PI / 180, ux = Math.cos(a), uy = -Math.sin(a), hw = s.hw || 25.5, len = s.len || 27, way = new Path2D(s.path);
   const shape = (col, w, r, i) => { c.fillStyle = c.strokeStyle = col; c.lineCap = 'butt'; c.lineWidth = w; c.stroke(way); const p = 3.6, b = len - 3, h = hw - 3, q = (t, n) => [s.tip[0] - ux * t - uy * n, s.tip[1] - uy * t + ux * n]; c.lineJoin = 'round'; c.lineWidth = r * 2; c.beginPath(); [q(p, 0), q(b, h), q(b, -h)].forEach((v, k) => (k ? c.lineTo(...v) : c.moveTo(...v))); c.closePath(); c.fill(); c.stroke(); };
-  const x0 = +s.path.match(/M([\d.]+)/)[1], g = c.createLinearGradient(x0, 92, ...s.tip); g.addColorStop(0, near ? P.footNear : P.foot); g.addColorStop(.45, near ? white : P.mid || '#e6f3ff'); g.addColorStop(1, white);
-  c.save(); if (near) { c.shadowColor = P.glow; c.shadowBlur = 40; } shape(rim, lw, 3); c.restore(); shape(rim, lw, 3); shape(g, lw - 3.6, 1.2);
+  const x0 = +s.path.match(/M([\d.]+)/)[1], g = c.createLinearGradient(x0, 92, ...s.tip); g.addColorStop(0, P.foot); g.addColorStop(.45, white); g.addColorStop(1, white);
+  c.save(); c.shadowColor = P.glow; c.shadowBlur = blur; shape(rim, lw, 3); c.restore(); shape(rim, lw, 3); shape(g, lw - 3.6, 1.2);
   c.fillStyle = rim; c.fillRect(x0 - lw / 2, 86.2, lw, 1.8);
   if (s.bar === 'over') bar();
   if (s.ring && no) txt(c, no, MX - 1.5, 60, 14, '#ffffff', { b: 1, a: 'center' });
@@ -41,7 +45,7 @@ function navSign(c, kind, near, P, no) {
 }
 /** The whole block: sign, gauge (lit of 7 cells), road name, metres. */
 function navBlock(c, o, P) {
-  P = P || NAVBLUE; navSign(c, o.kind, o.near, P, o.no); const h = 79 / 7;
+  P = P || NAVBLUE; navSign(c, o.kind, P, o.no); const h = 79 / 7;
   for (let i = 0; i < 7; i++) { c.fillStyle = i >= 7 - o.lit ? P.cells[i] : '#2b3646'; c.beginPath(); c.roundRect(91, 12 + i * h, 12, h - 3, 2); c.fill(); }
   const col = o.near ? P.text : null; txt(c, o.road, 114, 35, 27, COL.white, { ko: 1 }); txt(c, o.d, 113, 88, 35, col || COL.white, { b: 1 }); const w = c.measureText(o.d).width; txt(c, o.u || 'm', 113 + w + 6, 88, 22, col || '#c9d5e4', { b: 1 });
 }

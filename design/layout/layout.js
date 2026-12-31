@@ -2,10 +2,10 @@
 // The parts every mode's layout is put together from (HUD px of the visible part, 562 x 280). On top of scene4base.js, scene4.js, scene5.js.
 // the road of this layout: vanishing point above the glass, our lane in the middle
 const C0 = 336, V = -100, B0 = 216, LW = 92, rx = (l, y) => C0 + l * LW * (y - V) / (B0 - V);      // l: lanes from the middle
-const Q = new URLSearchParams(location.search), NAV_ROAD = Q.get('road') || '강남대로', NAV_DIST = Q.get('dist') || '300 m';
+const Q = new URLSearchParams(location.search), NAV_ROAD = Q.get('road') || '강남대로', NAV_DIST = Q.get('dist') || '300', NAV_UNIT = Q.get('unit') || 'm';
 const M = 12, R = VW - 10;
-/** What a mode colours: accent = navigation cells and the lane to take, fill = economy gauge from its start to its end, num = scale, unit = km/L. ECO PRO has ker_cluster's cyan. */
-const BLUE = { accent: COL.blue, fill: ['#a8a8a8', '#ffffff'], num: '#a9bccb', unit: '#a9bccb' }, CYAN = { accent: '#00a6cc', fill: ['#00a6cc', '#45ddff', '#d6fcff'], num: '#a5dcec', unit: '#45ddff' };
+/** What a mode colours: nav = navigation, accent = the lane to take, fill = economy gauge from its start to its end, num = scale, unit = km/L. ECO PRO has ker_cluster's cyan. */
+const BLUE = { nav: NAVBLUE, accent: COL.blue, fill: ['#a8a8a8', '#ffffff'], num: '#a9bccb', unit: '#a9bccb' }, CYAN = { nav: NAVCYAN, accent: '#00a6cc', fill: ['#00a6cc', '#45ddff', '#d6fcff'], num: '#a5dcec', unit: '#45ddff' };
 let TH = BLUE;
 const ARROWS = ['left', 'up', 'up', 'right'];
 /** The road between y top and bot, our car cw wide at its foot. The lines are the same in every mode; only the ends differ. */
@@ -23,12 +23,8 @@ function light(c) {
   c.fillStyle = '#131a26'; c.strokeStyle = '#7d8ca3'; c.lineWidth = 1.2; c.beginPath(); c.roundRect(C0 - 52, 12, 104, 28, 14); c.fill(); c.stroke();
   ['#ff3b30', '#33302a', '#26332c', '#26332c'].forEach((f, i) => { c.fillStyle = f; c.beginPath(); c.arc(C0 - 36 + i * 24, 26, 9.5, 0, 7); c.fill(); }); arrow(c, 'left', C0 + 12 - 5.6, 26 - 7, 13, '#4d5f55');
 }
-function left(c, cam, warn) {
-  // navigation: big arrow, upright gauge of the metres left (drains downwards), road name at its head, metres at its foot
-  const n0 = 12, n1 = 88, cells = 7, lit = 4, ch = (n1 - n0 + 3) / cells;
-  arrow(c, 'left', M - 3.5, n0 - 8.8, 88.4, COL.white);
-  for (let i = 0; i < cells; i++) { c.fillStyle = i >= cells - lit ? TH.accent : '#2f3d52'; c.fillRect(91, n0 + i * ch, 12, ch - 3); }
-  txt(c, NAV_ROAD, 114, n0 + 23, 27, COL.white, { ko: 1 }); txt(c, NAV_DIST, 113, n1, 30, COL.white, { b: 1 });
+function left(c, cam, warn, P) {
+  navBlock(c, { kind: 'left', road: NAV_ROAD, d: NAV_DIST, u: NAV_UNIT, lit: 4 }, P);
   // outside temperature, clock
   txt(c, '10:42', M, 218, 20, '#c9d5e4'); txt(c, '24.5°C', 172, 218, 20, '#c9d5e4', { a: 'right' });
   // speed camera under the navigation: metres left; average-speed zone: average, then what is left of it
@@ -65,7 +61,7 @@ function names(c, own) {
   own(box, sl);
 }
 /** COMFORT and ECO PRO: one layout, two colour sets. */
-function calm(c, car, cam, warn, theme) { TH = theme || BLUE; roadCar(c, car, 50, 216, 64); light(c); left(c, cam, warn); lanes(c); economy(c); speed(c); TH = BLUE; }
+function calm(c, car, cam, warn, theme) { TH = theme || BLUE; roadCar(c, car, 50, 216, 64); light(c); left(c, cam, warn, TH.nav); lanes(c); economy(c); speed(c); TH = BLUE; }
 /** panels: [canvas id, draw(c, car)] */
 async function show(panels) { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const car = await load('../parts/own.png');
   for (const [id, draw] of panels) { const c = document.getElementById(id).getContext('2d'); c.scale(4, 4); c.fillStyle = '#000'; c.fillRect(0, 0, VW, VH); draw(c, car); } }
