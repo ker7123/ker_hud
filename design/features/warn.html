@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
+body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 18px}h2{font-size:20px;margin:0}canvas{display:block;width:550px}p{margin:0 0 8px;font-size:16px;color:#a9b4c2;}
+.r{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin-bottom:30px}.p canvas{image-rendering:pixelated}</style>
+<h1>위험 경고</h1><div class="r" id="r"><h2>1. 상황별 그림</h2><h2>2. 공통 삼각형</h2></div><h2 style="margin-bottom:10px">다른 표시와 함께, 실제 HUD 픽셀</h2><div class="r p" id="p"></div>
+<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="navparts.js"></script><script src="camparts.js"></script><script src="warnparts.js"></script><script>
+const pic = (y, h, draw) => { const k = 4.4, c = cv(250 * k, h * k), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.scale(k, k); g.translate(0, -y); draw(g); return c; };
+(async () => { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const R = document.getElementById('r');
+  Object.keys(WARN).forEach((n) => R.append(pic(135, 50, (g) => warnRow(g, n, 1)), pic(135, 50, (g) => warnRow(g, n, 0))));
+  [['front', 1], ['front', 0], ['brake', 1], ['brake', 0]].forEach(([n, own]) => { const a = pic(0, 226, (g) => { navBlock(g, { kind: 'left', road: '강남대로', d: '300', f: .6 }); camRow(g, { d: '420', u: 'm', f: .7 }, 1); warnRow(g, n, own); txt(g, '10:42', 12, 218, 20, '#c9d5e4'); txt(g, '24.5°C', 172, 218, 20, '#c9d5e4', { a: 'right' }); }), q = cv(250, 226), g = q.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(a, 0, 0, 250, 226); document.getElementById('p').append(q); }); })();
+</script>
