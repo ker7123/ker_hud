@@ -30,20 +30,21 @@ function dist2(on, w, h) {
   for (let y = 0; y < h; y++) { for (let x = 0; x < w; x++) a[x] = f[y * w + x]; line(w); for (let x = 0; x < w; x++) f[y * w + x] = d[x]; }
   return f;
 }
+let RUN = 3.5, FOOT = .45;      // how far the rim's colour goes in (HUD px), how strongly the foot is tinted
 const RX = -4, RW = 100, RH = 100, SOFT = {};
 /** A shape whose rim colour fades into its inside by the distance from the edge alone, so no line shows anywhere, corners included.
  *  fill(ctx, col): the whole outline; base: colours from foot to head as [x0, y0, x1, y1]; run: how far the colour goes (HUD px);
  *  neck: [x, y, r, round] where the inner corners are rounded (the U-turn only at its neck, or its head would grow onto the way beside it). Kept by key. */
 function softShape(key, k, fill, P, base, run, neck) {
-  key += '|' + k + P.rim; if (SOFT[key]) return SOFT[key];
+  key += '|' + k + P.rim + RUN; if (SOFT[key]) return SOFT[key];
   const S = k * 3, w = Math.ceil(RW * S), h = Math.ceil(RH * S), m = cv(w, h), q = m.getContext('2d'), rgb = (x) => [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16)); q.scale(S, S); q.translate(-RX, 0); fill(q, '#000');
   const px = q.getImageData(0, 0, w, h).data, on = new Uint8Array(w * h), off = new Uint8Array(w * h); for (let i = 0; i < on.length; i++) on[i] = px[i * 4 + 3] > 127 ? 1 : 0;
   if (neck) { const [nx, ny, nr, r] = neck, R2 = (r * S) ** 2, away = dist2(on, w, h), grown = new Uint8Array(w * h); for (let i = 0; i < grown.length; i++) grown[i] = away[i] <= R2 ? 0 : 1; const back = dist2(grown, w, h);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!on[i] && back[i] > R2 && (x / S + RX - nx) ** 2 + (y / S - ny) ** 2 < nr * nr) on[i] = 1; } }
   for (let i = 0; i < on.length; i++) off[i] = 1 - on[i];
   const d = dist2(off, w, h), out = q.createImageData(w, h), A = rgb(P.rim), F = rgb(P.foot), [x0, y0, x1, y1] = base, L = (x1 - x0) ** 2 + (y1 - y0) ** 2;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!on[i]) continue; const u = Math.max(0, Math.min(1, ((x / S + RX - x0) * (x1 - x0) + (y / S - y0) * (y1 - y0)) / L / .5)), e = smooth((Math.sqrt(d[i]) / S - .7) / run);
-    for (let j = 0; j < 3; j++) { const b = F[j] + (255 - F[j]) * u; out.data[i * 4 + j] = A[j] + (b - A[j]) * e; } out.data[i * 4 + 3] = 255; }
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (!on[i]) continue; const u = Math.max(0, Math.min(1, ((x / S + RX - x0) * (x1 - x0) + (y / S - y0) * (y1 - y0)) / L / .5)), e = smooth((Math.sqrt(d[i]) / S - .5) / run);
+    for (let j = 0; j < 3; j++) { const b = 255 - (255 - F[j]) * (1 - u) * FOOT; out.data[i * 4 + j] = A[j] + (b - A[j]) * e; } out.data[i * 4 + 3] = 255; }
   q.setTransform(1, 0, 0, 1, 0, 0); q.putImageData(out, 0, 0); return (SOFT[key] = m);
 }
 /** Every sign glows, always the same (the user's choice); only the metres and the gauge tell how near the turn is. */
@@ -51,7 +52,7 @@ function navSign(c, kind, P, no) {
   const T = c.getTransform(), k = Math.hypot(T.a, T.b); let s = SIGNS[kind], id = kind; c.save(); if (s.flip) { id = s.flip; c.translate(2 * MX, 0); c.scale(-1, 1); s = SIGNS[id]; }
   const lw = s.lw || 18, put = (img) => { c.save(); c.imageSmoothingQuality = 'high'; c.shadowColor = P.glow; c.shadowBlur = 9 * k; c.drawImage(img, RX, 0, RW, RH); c.restore(); };
   if (s.pin) {
-    put(softShape(id, k, (q) => { const r = 25; q.beginPath(); q.arc(MX, 37, r, Math.PI * .86, Math.PI * 2.14); q.quadraticCurveTo(MX + r * .62, 37 + r * 1.1, MX, 88); q.quadraticCurveTo(MX - r * .62, 37 + r * 1.1, MX - r * Math.cos(Math.PI * .14), 37 + r * Math.sin(Math.PI * .14)); q.closePath(); q.fill(); }, P, [MX, 92, MX, 12], 7.5));
+    put(softShape(id, k, (q) => { const r = 25; q.beginPath(); q.arc(MX, 37, r, Math.PI * .86, Math.PI * 2.14); q.quadraticCurveTo(MX + r * .62, 37 + r * 1.1, MX, 88); q.quadraticCurveTo(MX - r * .62, 37 + r * 1.1, MX - r * Math.cos(Math.PI * .14), 37 + r * Math.sin(Math.PI * .14)); q.closePath(); q.fill(); }, P, [MX, 92, MX, 12], RUN));
     const g = c.createRadialGradient(MX, 37, 6, MX, 37, 11.5); g.addColorStop(0, P.rim); g.addColorStop(1, P.rim + '00'); c.fillStyle = g; c.fillRect(MX - 12, 25, 24, 24); c.restore(); return;
   }
   if (s.side) { c.strokeStyle = DIM; c.lineWidth = 11; c.lineCap = 'butt'; c.beginPath(); c.moveTo(s.side[0], 80); c.lineTo(s.side[0], s.side[1]); c.stroke(); }
@@ -60,7 +61,7 @@ function navSign(c, kind, P, no) {
   if (s.bar === 'under') { bar(); c.fillStyle = '#000'; c.fillRect(MX - 13, 50, 26, 25); }
   const a = s.dir * Math.PI / 180, ux = Math.cos(a), uy = -Math.sin(a), hw = s.hw || 25.5, len = s.len || 27, at = (t, n) => [s.tip[0] - ux * t - uy * n, s.tip[1] - uy * t + ux * n], x0 = +s.path.match(/M([\d.]+)/)[1], round = lw > 15 ? 5 : 3.5;
   const fill = (q) => { q.lineCap = 'butt'; q.lineWidth = lw; q.stroke(new Path2D(s.path)); q.lineJoin = 'round'; q.lineWidth = 6; q.beginPath(); [at(3.6, 0), at(len - 3, hw - 3), at(len - 3, 3 - hw)].forEach((v, i) => (i ? q.lineTo(...v) : q.moveTo(...v))); q.closePath(); q.fill(); q.stroke(); };
-  put(softShape(id, k, fill, P, [x0, 92, ...s.tip], 7.5 * lw / 18, [...at(len, 0), id === 'uturn' ? 15.5 : 99, round]));
+  put(softShape(id, k, fill, P, [x0, 92, ...s.tip], RUN * (lw > 15 ? 1 : .85), [...at(len, 0), id === 'uturn' ? 15.5 : 99, round]));
   if (s.bar === 'over') bar();
   if (s.ring && no) txt(c, no, MX - 1.5, 60, 14, '#ffffff', { b: 1, a: 'center' });
   c.restore();
