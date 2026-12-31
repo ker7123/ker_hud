@@ -21,23 +21,32 @@ const SIGNS = {
   goal: { name: '목적지', pin: 1 },
   forkright: { name: '갈림길 오른쪽', path: 'M30 88V74C30 56 59 58 59 40V37', tip: [59, 12], dir: 90, side: [28, 14] },
 };
+/** The rim's colour running softly into a shape: fill(ctx) paints the inside, sg = how far it runs (HUD px). */
+function rimInside(c, fill, col, sg) {
+  const W = c.canvas.width, H = c.canvas.height, m = c.getTransform(), k = Math.hypot(m.a, m.b), layer = () => cv(W, H).getContext('2d'), mask = layer(), out = layer(), res = layer();
+  mask.setTransform(m); fill(mask);      // the whole shape as one picture
+  out.fillStyle = col; out.fillRect(0, 0, W, H); out.globalCompositeOperation = 'destination-out'; out.drawImage(mask.canvas, 0, 0);      // everything but the shape
+  res.filter = `blur(${sg * k}px)`; res.drawImage(out.canvas, 0, 0); res.globalAlpha = .6; res.drawImage(out.canvas, 0, 0); res.filter = 'none'; res.globalAlpha = 1; res.globalCompositeOperation = 'destination-in'; res.drawImage(mask.canvas, 0, 0);      // blurred, and kept to the inside
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.shadowColor = 'transparent'; c.drawImage(res.canvas, 0, 0); c.restore();
+}
 /** Every sign glows, always the same (the user's choice); only the metres and the gauge tell how near the turn is. */
 function navSign(c, kind, P, no) {
+  const ctx = c;
   const blur = 9 * c.getTransform().d;
   let s = SIGNS[kind]; c.save(); if (s.flip) { c.translate(2 * MX, 0); c.scale(-1, 1); s = SIGNS[s.flip]; }
   const lw = s.lw || 18, rim = P.rim, white = '#ffffff';
   if (s.pin) {
-    const pin = (r, y, k) => { c.beginPath(); c.arc(MX, 37, r, Math.PI * .86, Math.PI * 2.14); c.quadraticCurveTo(MX + r * .62, 37 + r * 1.1, MX, y); c.quadraticCurveTo(MX - r * .62, 37 + r * 1.1, MX - r * Math.cos(Math.PI * .14), 37 + r * Math.sin(Math.PI * .14)); c.closePath(); c.fillStyle = k; c.fill(); }, g = c.createLinearGradient(0, 88, 0, 14); g.addColorStop(0, P.foot); g.addColorStop(.5, white); g.addColorStop(1, white);
-    c.save(); c.shadowColor = P.glow; c.shadowBlur = blur; pin(25, 88, rim); c.restore(); pin(23, 83.5, g); c.fillStyle = rim; c.beginPath(); c.arc(MX, 37, 9.5, 0, 7); c.fill(); c.restore(); return;
+    const pin = (r, y, k, c2) => { const c = c2 || ctx; c.beginPath(); c.arc(MX, 37, r, Math.PI * .86, Math.PI * 2.14); c.quadraticCurveTo(MX + r * .62, 37 + r * 1.1, MX, y); c.quadraticCurveTo(MX - r * .62, 37 + r * 1.1, MX - r * Math.cos(Math.PI * .14), 37 + r * Math.sin(Math.PI * .14)); c.closePath(); c.fillStyle = k; c.fill(); }, g = c.createLinearGradient(0, 88, 0, 14); g.addColorStop(0, P.foot); g.addColorStop(.5, white); g.addColorStop(1, white);
+    c.save(); c.shadowColor = P.glow; c.shadowBlur = blur; pin(25, 88, rim); c.restore(); pin(23, 83.5, g); rimInside(c, (q) => pin(23, 83.5, '#000', q), P.rim, 3.2); c.fillStyle = rim; c.beginPath(); c.arc(MX, 37, 9.5, 0, 7); c.fill(); c.restore(); return;
   }
   if (s.side) { c.strokeStyle = DIM; c.lineWidth = 11; c.lineCap = 'butt'; c.beginPath(); c.moveTo(s.side[0], 80); c.lineTo(s.side[0], s.side[1]); c.stroke(); }
   if (s.ring) { c.strokeStyle = DIM; c.lineWidth = lw; c.beginPath(); c.arc(...s.ring); c.stroke(); }
   const bar = () => { c.fillStyle = '#000'; c.fillRect(12, 52, 69, 21); c.fillStyle = DIM; c.fillRect(12, 55, 69, 15); c.fillStyle = '#8fa3bf'; c.fillRect(12, 55, 69, 1.8); c.fillRect(12, 68.2, 69, 1.8); };
   if (s.bar === 'under') { bar(); c.fillStyle = '#000'; c.fillRect(MX - 13, 50, 26, 25); }
   const a = s.dir * Math.PI / 180, ux = Math.cos(a), uy = -Math.sin(a), hw = s.hw || 25.5, len = s.len || 27, way = new Path2D(s.path);
-  const shape = (col, w, r, i) => { c.fillStyle = c.strokeStyle = col; c.lineCap = 'butt'; c.lineWidth = w; c.stroke(way); const p = 3.6, b = len - 3, h = hw - 3, q = (t, n) => [s.tip[0] - ux * t - uy * n, s.tip[1] - uy * t + ux * n]; c.lineJoin = 'round'; c.lineWidth = r * 2; c.beginPath(); [q(p, 0), q(b, h), q(b, -h)].forEach((v, k) => (k ? c.lineTo(...v) : c.moveTo(...v))); c.closePath(); c.fill(); c.stroke(); };
+  const shape = (col, w, r, c2) => { const c = c2 || ctx; c.fillStyle = c.strokeStyle = col; c.lineCap = 'butt'; c.lineWidth = w; c.stroke(way); const p = 3.6, b = len - 3, h = hw - 3, q = (t, n) => [s.tip[0] - ux * t - uy * n, s.tip[1] - uy * t + ux * n]; c.lineJoin = 'round'; c.lineWidth = r * 2; c.beginPath(); [q(p, 0), q(b, h), q(b, -h)].forEach((v, k) => (k ? c.lineTo(...v) : c.moveTo(...v))); c.closePath(); c.fill(); c.stroke(); };
   const x0 = +s.path.match(/M([\d.]+)/)[1], g = c.createLinearGradient(x0, 92, ...s.tip); g.addColorStop(0, P.foot); g.addColorStop(.45, white); g.addColorStop(1, white);
-  c.save(); c.shadowColor = P.glow; c.shadowBlur = blur; shape(rim, lw, 3); c.restore(); shape(rim, lw, 3); shape(g, lw - 3.6, 1.2);
+  c.save(); c.shadowColor = P.glow; c.shadowBlur = blur; shape(rim, lw, 3); c.restore(); shape(rim, lw, 3); shape(g, lw - 3.6, 1.2); rimInside(c, (q) => shape('#000', lw - 3.6, 1.2, q), P.rim, lw > 15 ? 3 : 2.1);
   c.fillStyle = rim; c.fillRect(x0 - lw / 2, 86.2, lw, 1.8);
   if (s.bar === 'over') bar();
   if (s.ring && no) txt(c, no, MX - 1.5, 60, 14, '#ffffff', { b: 1, a: 'center' });
