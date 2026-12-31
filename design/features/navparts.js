@@ -23,7 +23,7 @@ function navSign(c, kind, near, P, no) {
   let s = SIGNS[kind]; c.save(); if (s.flip) { c.translate(2 * MX, 0); c.scale(-1, 1); s = SIGNS[s.flip]; }
   const lw = s.lw || 18, rim = near ? P.rimNear : P.rim, white = '#ffffff';
   if (s.pin) {
-    const pin = (r, y, k) => { c.beginPath(); c.arc(MX, 37, r, Math.PI * .86, Math.PI * 2.14); c.quadraticCurveTo(MX + r * .62, 37 + r * 1.1, MX, y); c.quadraticCurveTo(MX - r * .62, 37 + r * 1.1, MX - r * Math.cos(Math.PI * .14), 37 + r * Math.sin(Math.PI * .14)); c.closePath(); c.fillStyle = k; c.fill(); }, g = c.createLinearGradient(0, 88, 0, 14); g.addColorStop(0, near ? P.footNear : P.foot); g.addColorStop(.5, '#eef6ff'); g.addColorStop(1, white);
+    const pin = (r, y, k) => { c.beginPath(); c.arc(MX, 37, r, Math.PI * .86, Math.PI * 2.14); c.quadraticCurveTo(MX + r * .62, 37 + r * 1.1, MX, y); c.quadraticCurveTo(MX - r * .62, 37 + r * 1.1, MX - r * Math.cos(Math.PI * .14), 37 + r * Math.sin(Math.PI * .14)); c.closePath(); c.fillStyle = k; c.fill(); }, g = c.createLinearGradient(0, 88, 0, 14); g.addColorStop(0, near ? P.footNear : P.foot); g.addColorStop(.5, P.mid || '#eef6ff'); g.addColorStop(1, white);
     c.save(); if (near) { c.shadowColor = P.glow; c.shadowBlur = 40; } pin(25, 88, rim); c.restore(); pin(23, 83.5, g); c.fillStyle = rim; c.beginPath(); c.arc(MX, 37, 9.5, 0, 7); c.fill(); c.restore(); return;
   }
   if (s.side) { c.strokeStyle = DIM; c.lineWidth = 11; c.lineCap = 'butt'; c.beginPath(); c.moveTo(s.side[0], 80); c.lineTo(s.side[0], s.side[1]); c.stroke(); }
@@ -32,7 +32,7 @@ function navSign(c, kind, near, P, no) {
   if (s.bar === 'under') { bar(); c.fillStyle = '#000'; c.fillRect(MX - 13, 50, 26, 25); }
   const a = s.dir * Math.PI / 180, ux = Math.cos(a), uy = -Math.sin(a), hw = s.hw || 25.5, len = s.len || 27, way = new Path2D(s.path);
   const shape = (col, w, r, i) => { c.fillStyle = c.strokeStyle = col; c.lineCap = 'butt'; c.lineWidth = w; c.stroke(way); const p = 3.6, b = len - 3, h = hw - 3, q = (t, n) => [s.tip[0] - ux * t - uy * n, s.tip[1] - uy * t + ux * n]; c.lineJoin = 'round'; c.lineWidth = r * 2; c.beginPath(); [q(p, 0), q(b, h), q(b, -h)].forEach((v, k) => (k ? c.lineTo(...v) : c.moveTo(...v))); c.closePath(); c.fill(); c.stroke(); };
-  const x0 = +s.path.match(/M([\d.]+)/)[1], g = c.createLinearGradient(x0, 92, ...s.tip); g.addColorStop(0, near ? P.footNear : P.foot); g.addColorStop(.45, near ? white : '#e6f3ff'); g.addColorStop(1, white);
+  const x0 = +s.path.match(/M([\d.]+)/)[1], g = c.createLinearGradient(x0, 92, ...s.tip); g.addColorStop(0, near ? P.footNear : P.foot); g.addColorStop(.45, near ? white : P.mid || '#e6f3ff'); g.addColorStop(1, white);
   c.save(); if (near) { c.shadowColor = P.glow; c.shadowBlur = 40; } shape(rim, lw, 3); c.restore(); shape(rim, lw, 3); shape(g, lw - 3.6, 1.2);
   c.fillStyle = rim; c.fillRect(x0 - lw / 2, 86.2, lw, 1.8);
   if (s.bar === 'over') bar();
