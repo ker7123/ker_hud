@@ -3,12 +3,11 @@
 body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 6px}p{margin:0 0 14px;font-size:16px;color:#a9b4c2}canvas{width:1124px;height:560px;display:block;margin-bottom:28px}</style>
 <h1>컴포트 배치 확정</h1><p>① 평소 + 과속카메라 앞</p><canvas id="a" width="2248" height="1120"></canvas><p>② 구간단속 + 위험 경고 (모든 자리가 찬 경우)</p><canvas id="d" width="2248" height="1120"></canvas><p>③ 자리 이름. 초록 점선은 순정 ACC 자리, 노란 점선은 순정 표지 자리</p><canvas id="b" width="2248" height="1120"></canvas>
 <script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="layout.js"></script><script>
-function comfort(c, car, cam, warn) { roadCar(c, car, 50, 216, 64); light(c); left(c, cam, warn); lanes(c); economy(c); speed(c); }
 function own(c, box, sl) {
   sl((y) => rx(-1.5, y), (y) => rx(1.5, y), 50, 216, '#ff6b6b'); txt(c, '도로', C0 - 13, 90, 13, '#ff6b6b', { ko: 1 }); box(C0 - 34, 141, 68, 68, '#ff6b6b'); txt(c, '내 차', C0 - 14, 180, 13, '#ffffff', { ko: 1 });
   box(C0 - 55, 9, 110, 34, '#c9a6ff', '신호등', 241, 30);
   box(C0 - 88, 226, 176, 44, '#ff9a4a', '차선안내', 430, 253);
   sl((y) => rx(1.5, y) + 6, (y) => rx(1.5, y) + 55, 12, 264, '#7fb2ff'); txt(c, '연비 게이지', 497, 126, 13, '#7fb2ff', { ko: 1 }); box(482, 12, 74, 80, '#7fb2ff', '현재·평균', 495, 108);
 }
-show([['a', (c, k) => comfort(c, k, CAM)], ['d', (c, k) => comfort(c, k, ZONE, '앞차 주의')], ['b', (c, k) => { comfort(c, k, CAM); names(c, (box, sl) => own(c, box, sl)); }]]);
+show([['a', (c, k) => calm(c, k, CAM)], ['d', (c, k) => calm(c, k, ZONE, '앞차 주의')], ['b', (c, k) => { calm(c, k, CAM); names(c, (box, sl) => own(c, box, sl)); }]]);
 </script>

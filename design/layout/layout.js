@@ -4,6 +4,9 @@
 const C0 = 336, V = -100, B0 = 216, LW = 92, rx = (l, y) => C0 + l * LW * (y - V) / (B0 - V);      // l: lanes from the middle
 const Q = new URLSearchParams(location.search), NAV_ROAD = Q.get('road') || '강남대로', NAV_DIST = Q.get('dist') || '300 m';
 const M = 12, R = VW - 10;
+/** What a mode colours: accent = navigation cells and the lane to take, fill = economy gauge from its start to its end, num = scale, unit = km/L. ECO PRO has ker_cluster's cyan. */
+const BLUE = { accent: COL.blue, fill: ['#a8a8a8', '#ffffff'], num: '#a9bccb', unit: '#a9bccb' }, CYAN = { accent: '#00a6cc', fill: ['#00a6cc', '#45ddff', '#d6fcff'], num: '#a5dcec', unit: '#45ddff' };
+let TH = BLUE;
 const ARROWS = ['left', 'up', 'up', 'right'];
 /** The road between y top and bot, our car cw wide at its foot. The lines are the same in every mode; only the ends differ. */
 function roadCar(c, car, top, bot, cw) {
@@ -24,7 +27,7 @@ function left(c, cam, warn) {
   // navigation: big arrow, upright gauge of the metres left (drains downwards), road name at its head, metres at its foot
   const n0 = 12, n1 = 88, cells = 7, lit = 4, ch = (n1 - n0 + 3) / cells;
   arrow(c, 'left', M - 3.5, n0 - 8.8, 88.4, COL.white);
-  for (let i = 0; i < cells; i++) { c.fillStyle = i >= cells - lit ? COL.blue : '#2f3d52'; c.fillRect(91, n0 + i * ch, 12, ch - 3); }
+  for (let i = 0; i < cells; i++) { c.fillStyle = i >= cells - lit ? TH.accent : '#2f3d52'; c.fillRect(91, n0 + i * ch, 12, ch - 3); }
   txt(c, NAV_ROAD, 114, n0 + 23, 27, COL.white, { ko: 1 }); txt(c, NAV_DIST, 113, n1, 30, COL.white, { b: 1 });
   // outside temperature, clock
   txt(c, '10:42', M, 218, 20, '#c9d5e4'); txt(c, '24.5°C', 172, 218, 20, '#c9d5e4', { a: 'right' });
@@ -38,17 +41,17 @@ function left(c, cam, warn) {
 }
 function lanes(c) {
   // lanes
-  ARROWS.forEach((k, i) => { const w = 44, x = C0 - 88 + i * w; c.fillStyle = i ? '#1a2436' : COL.blue; c.fillRect(x + 1.5, 228, w - 3, 40); arrow(c, k, x + 7, 233, 30, i ? '#8c9cb6' : '#ffffff'); });
+  ARROWS.forEach((k, i) => { const w = 44, x = C0 - 88 + i * w; c.fillStyle = i ? '#1a2436' : TH.accent; c.fillRect(x + 1.5, 228, w - 3, 40); arrow(c, k, x + 7, 233, 30, i ? '#8c9cb6' : '#ffffff'); });
 }
 function economy(c) {
   // economy gauge of ker_cluster's COMFORT, leaning the other way: filled downwards, the last cell is recuperation
   const y0 = 14, y1 = 262, w = 13, gx = (y) => rx(1.5, y) + 34, Y = (f) => y0 + (y1 - y0) * f, st = (a, b, o, ww, f) => poly(c, [[gx(a) + o, a], [gx(a) + o + ww, a], [gx(b) + o + ww, b], [gx(b) + o, b]], f), v = 12.3, yv = Y(v / 75);
-  st(y0, Y(.8) - 1, 0, w, '#5b6068'); const g = c.createLinearGradient(0, y0, 0, yv); g.addColorStop(0, '#a8a8a8'); g.addColorStop(1, '#ffffff'); st(y0, yv, 0, w, g); st(y0, Y(.8) - 1, w + 1.5, 4, '#e4e4e4');
+  st(y0, Y(.8) - 1, 0, w, '#5b6068'); const g = c.createLinearGradient(0, y0, 0, yv); TH.fill.forEach((q, i) => g.addColorStop(i / (TH.fill.length - 1), q)); st(y0, yv, 0, w, g); st(y0, Y(.8) - 1, w + 1.5, 4, '#e4e4e4');
   st(Y(.8) + 1, y1, 0, w, '#5b6068'); st(Y(.8) + 1, y1, w + 1.5, 4, '#00c8ff');
-  [0, 15, 30, 45].forEach((n) => { const y = Y(n / 75); if (n) st(y - .75, y + .75, 0, w, '#0a0f18'); txt(c, String(n), gx(y) - 5, n ? y + 5 : y + 10, 13, '#a9bccb', { a: 'right' }); });
+  [0, 15, 30, 45].forEach((n) => { const y = Y(n / 75); if (n) st(y - .75, y + .75, 0, w, '#0a0f18'); txt(c, String(n), gx(y) - 5, n ? y + 5 : y + 10, 13, TH.num, { a: 'right' }); });
   c.fillStyle = '#fff'; c.fillRect(gx(yv) - 3, yv - 1, w + 16, 2);
-  txt(c, '12.3', R, 40, 28, COL.white, { b: 1, a: 'right' }); txt(c, 'km/L', R, 57, 13, '#a9bccb', { a: 'right' });
-  txt(c, 'Ø 12.5', R, 86, 16, '#a9bccb', { a: 'right' });
+  txt(c, '12.3', R, 40, 28, COL.white, { b: 1, a: 'right' }); txt(c, 'km/L', R, 57, 13, TH.unit, { a: 'right' });
+  txt(c, 'Ø 12.5', R, 86, 16, TH.num, { a: 'right' });
 }
 function speed(c) { txt(c, '87', 218, 269, 36, '#5d6878', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#5d6878', { ko: 1 }); }
 const CAM = { dist: Q.get('cam') || '420 m' }, ZONE = { avg: Q.get('avg') || '97', dist: Q.get('zone') || '3.2 km' };
@@ -61,6 +64,8 @@ function names(c, own) {
   box(9, 9, 229, 82, '#ffe14d', '', 0, 0); txt(c, '길안내', 114, 54, 13, '#ffe14d', { ko: 1 }); box(9, 200, 167, 22, '#ffe14d', '시간 · 온도', 12, 196); box(9, 98, 220, 34, '#ff6b6b', '단속 카메라', 154, 120);
   own(box, sl);
 }
+/** COMFORT and ECO PRO: one layout, two colour sets. */
+function calm(c, car, cam, warn, theme) { TH = theme || BLUE; roadCar(c, car, 50, 216, 64); light(c); left(c, cam, warn); lanes(c); economy(c); speed(c); TH = BLUE; }
 /** panels: [canvas id, draw(c, car)] */
 async function show(panels) { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const car = await load('../parts/own.png');
   for (const [id, draw] of panels) { const c = document.getElementById(id).getContext('2d'); c.scale(4, 4); c.fillStyle = '#000'; c.fillRect(0, 0, VW, VH); draw(c, car); } }
