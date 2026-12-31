@@ -1,0 +1,12 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
+body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 18px}h2{font-size:20px;margin:0}canvas{display:block;width:550px}p{margin:6px 0 -8px;font-size:16px;color:#a9b4c2;grid-column:1/3}
+.r{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin-bottom:30px}.p canvas{image-rendering:pixelated}</style>
+<h1>과속카메라 · 구간단속</h1><div class="r" id="r"><h2>A. 숫자를 크게</h2><h2>B. 숫자 + 남은 거리 게이지</h2></div><h2 style="margin-bottom:10px">길안내 아래에 놓은 모습, 실제 HUD 픽셀</h2><div class="r p" id="p"></div>
+<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="navparts.js"></script><script src="camparts.js"></script><script>
+const pic = (y, h, draw) => { const k = 4.4, c = cv(250 * k, h * k), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.scale(k, k); g.translate(0, -y); draw(g); return c; };
+(async () => { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const R = document.getElementById('r'), S = document.getElementById('p');
+  const T = [['과속카메라, 제한속도 안', { d: '420', u: 'm', f: .7 }], ['과속카메라, 제한속도를 넘었을 때', { d: '180', u: 'm', f: .3, over: 1 }], ['구간단속, 평균이 제한속도 안', { avg: '97', d: '3.2', u: 'km', f: .55 }], ['구간단속, 평균이 넘었을 때', { avg: '102', d: '3.2', u: 'km', f: .55, over: 1 }]];
+  T.forEach(([t, o]) => { const p = document.createElement('p'); p.textContent = t; R.append(p, pic(92, 46, (g) => camRow(g, o, 0)), pic(92, 46, (g) => camRow(g, o, 1))); });
+  [T[0][1], T[3][1]].forEach((o) => [0, 1].forEach((b) => { const a = pic(0, 138, (g) => { navBlock(g, { kind: 'left', road: '강남대로', d: '300', f: .6 }); camRow(g, o, b); }), q = cv(250, 138), g = q.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(a, 0, 0, 250, 138); S.append(q); })); })();
+</script>
