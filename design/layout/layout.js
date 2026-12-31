@@ -1,7 +1,11 @@
 'use strict';
 // The parts every mode's layout is put together from (HUD px of the visible part, 562 x 280). On top of scene4base.js, scene4.js, scene5.js.
-// the road of this layout: vanishing point above the glass, our lane in the middle
-const C0 = 336, V = -100, B0 = 216, LW = 92, rx = (l, y) => C0 + l * LW * (y - V) / (B0 - V);      // l: lanes from the middle
+// The road has the camera the car pictures were rendered with (carmodel.py CAM = CX, HY, BY, D, LANE_PX of scene4base.js), only smaller (CAMF) and moved: its vanishing point is (C0, V).
+const C0 = 336; let CAMF, V, B0;
+/** cw: our car's width; foot: where its picture ends. */
+function setRoad(cw, foot) { CAMF = cw / 84; V = foot - (255 - HY) * CAMF; B0 = V + (BY - HY) * CAMF; }
+const rx = (l, y) => C0 + l * LANE_PX * (y - V) / (BY - HY), yAt = (z) => V + (B0 - V) * D / (D + z);      // l: lanes from the middle, z: metres ahead
+const gaugeX = (y) => C0 + 138 * (y + 100) / 316 + 34;      // the leaning gauge at the right, where the user has settled it
 const Q = new URLSearchParams(location.search), NAV_ROAD = Q.get('road') || '강남대로', NAV_DIST = Q.get('dist') || '300', NAV_UNIT = Q.get('unit') || 'm';
 const M = 12, R = VW - 10;
 /** What a mode colours: the navigation arrows, nothing else. */
@@ -10,12 +14,12 @@ let TH = BLUE;
 const ARROWS = ['left', 'up', 'up', 'right'];
 /** The road between y top and bot, our car cw wide at its foot. The lines are the same in every mode; only the ends differ. */
 function roadCar(c, car, top, bot, cw, st) {
-  // road
+  setRoad(cw, bot - 8); top = Math.max(top, V + 6);
   const rd = (l0, l1, y0, y1, f) => poly(c, [[rx(l0, y0), y0], [rx(l1, y0), y0], [rx(l1, y1), y1], [rx(l0, y1), y1]], f);
   const fade = (col) => { const g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, col + '00'); g.addColorStop(.3, col + 'cc'); g.addColorStop(.9, col + 'ff'); g.addColorStop(1, col + '00'); return g; };
   rd(-1.5, 1.5, top, bot, fade('#1f232a'));
-  [-1.5, 1.5].forEach((l) => rd(l - .02, l + .02, top, bot, fade('#eef4fc')));
-  [-.5, .5].forEach((l) => { for (let y = top + 10, h = 13; y < bot - 20; h *= 1.34) { rd(l - .02, l + .02, y, Math.min(bot, y + h), fade('#eef4fc')); y += h * 2.1; } });
+  const line = (l, z0, z1) => { const a = Math.max(top, yAt(z1)), b = Math.min(bot, yAt(z0)); if (b > a) rd(l - .028, l + .028, a, b, fade('#eef4fc')); };
+  [-1.5, 1.5].forEach((l) => line(l, -4, 400)); [-.5, .5].forEach((l) => { for (let z = -.6; z < 130; z += 9) line(l, z, z + 4.2); });
   if (st) roadState(c, st, top, bot, cw);
   c.imageSmoothingQuality = 'high'; if (st && st.blink) car = CARS['own-blink-r']; c.drawImage(car, C0 + (st && st.shift || 0) * laneW(bot - 8) - cw / 2, bot - 8 - cw * 1.0125 - .2, cw, cw * 1.0125);
 }
@@ -40,7 +44,7 @@ function lanes(c) {
 }
 function economy(c) {
   // economy gauge of ker_cluster's COMFORT, leaning the other way: filled downwards, the last cell is recuperation
-  const y0 = 14, y1 = 262, w = 13, gx = (y) => rx(1.5, y) + 34, Y = (f) => y0 + (y1 - y0) * f, st = (a, b, o, ww, f) => poly(c, [[gx(a) + o, a], [gx(a) + o + ww, a], [gx(b) + o + ww, b], [gx(b) + o, b]], f), v = 12.3, yv = Y(v / 75);
+  const y0 = 14, y1 = 262, w = 13, gx = gaugeX, Y = (f) => y0 + (y1 - y0) * f, st = (a, b, o, ww, f) => poly(c, [[gx(a) + o, a], [gx(a) + o + ww, a], [gx(b) + o + ww, b], [gx(b) + o, b]], f), v = 12.3, yv = Y(v / 75);
   st(y0, Y(.8) - 1, 0, w, TRACK); const g = c.createLinearGradient(0, y0, 0, yv); whiteFill(g); st(y0, yv, 0, w, g); st(y0, Y(.8) - 1, w + 1.5, 4, '#e4e4e4');
   st(Y(.8) + 1, y1, 0, w, TRACK); st(Y(.8) + 1, y1, w + 1.5, 4, '#e4e4e4');
   [0, 15, 30, 45].forEach((n) => { const y = Y(n / 75); if (n) st(y - .75, y + .75, 0, w, TICK); txt(c, String(n), gx(y) - 5, n ? y + 5 : y + 10, 13, GREY, { a: 'right' }); });
@@ -49,7 +53,7 @@ function economy(c) {
   txt(c, 'Ø 12.5', R, 86, 16, GREY, { a: 'right' });
 }
 function speed(c) { txt(c, '87', 218, 269, 36, '#62666d', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#62666d', { ko: 1 }); }
-const ROAD = { lead: { y: 106 }, cars: [['truck', -1, 116], ['right-big', 1, 93]] }, ROADS = { lead: { y: 74 }, cars: [['truck', -1, 80], ['right-big', 1, 58]] };      // cars around, as an example: COMFORT and ECO PRO, SPORT
+const ROAD = { lead: { z: 19 }, cars: [['left-big', 10], ['truck', 34], ['farright', 30]] }, ROADS = ROAD;      // cars around, as an example: COMFORT and ECO PRO, SPORT
 const NEXT = { kind: 'right', d: '200', u: 'm', road: '테헤란로' }, CAM = { d: Q.get('cam') || '420', u: Q.get('camu') || 'm', f: .7 }, ZONE = { avg: Q.get('avg') || '102', d: Q.get('zone') || '3.2', u: 'km', f: .55, over: 1 };
 /** The names of the places over a darkened screen; own(box, sl) adds the mode's. */
 function names(c, own) {
