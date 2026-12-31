@@ -20,7 +20,8 @@ BMW X4 M40i(2020, G02, LCI 전) MGU / iDrive 7용 올인원 HUD. **혼자 쓰는
 | 컴포트 배치 | **확정** (`design/layout/comfort.png`, 좌표는 `layout.js`). 아래 7장 |
 | 스포츠 배치 | **확정** (`design/layout/sport.png`). 아래 7장 |
 | 에코 배치 | 컴포트와 같은 배치. **색은 모든 모드에서 기능별 디자인 때 정한다** (`design/layout/eco.png`의 시안색은 후보) |
-| 기능별 디자인 | 진행 중: 길안내부터 (`design/features/`, 그림은 `node design/features/shot.js nav`) |
+| 기능별 디자인 | 진행 중 (`design/features/`, 그림은 `node design/features/shot.js <이름>`) |
+| 길안내 모양 | **유리 화살표, 안은 흰색·테두리는 색** (사용자가 고른 2번, `nav-glass.png`). 회전 직전에는 빛이 번지고 거리 글자색이 바뀜. 그리는 코드 `navparts.js`. 좌회전 외 모양(`nav-signs.png`)과 모드별 색은 승인 전 |
 
 사용자가 싫어한 것: 면을 직접 칠한 납작한 그림, 디테일이 뭉개진 그림, 너무 사실적인 광택, 애매하게 튀어나온 조각.
 **시안은 보내기 전에 확대해서 구석까지 확인할 것** (사용자가 "왜 하나씩 자꾸 까먹느냐"고 지적함).

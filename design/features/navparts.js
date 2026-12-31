@@ -1,0 +1,47 @@
+'use strict';
+// Navigation signs, the user's choice (glass, white inside, coloured rim). Box: x 12-81, y 12-88 of the HUD's visible part. On top of scene4base.js, scene4.js.
+const NAVBLUE = { rim: '#1f86ff', rimNear: '#58b4ff', foot: '#6db4ff', footNear: '#8accff', glow: '#3f9dff', text: '#8accff', cells: ['#e6f7ff', '#bfe6ff', '#8accff', '#58b4ff', '#3a9cff', '#1f86ff', '#1a72e0'] };
+const DIM = '#46566e', MX = 46.5;
+/** path: SVG path of the way's middle, ending inside the head; tip, dir (degrees, 0 = right, 90 = up); under/over: drawn before/after; hw, lw: half head, way width. */
+const SIGNS = {
+  left: { name: '좌회전', path: 'M72 88V56Q72 38 54 38H37', tip: [12, 38], dir: 180 },
+  right: { name: '우회전', flip: 'left' },
+  up: { name: '직진', path: 'M46.5 88V37', tip: [MX, 12], dir: 90 },
+  uturn: { name: '유턴', path: 'M72 88V40A18.75 18.75 0 0 0 34.5 40V54', tip: [34.5, 78], dir: 270 },
+  slightleft: { name: '왼쪽 방향', path: 'M66 88V66Q66 56 59 49L35 25', tip: [22, 12], dir: 135 },
+  slightright: { name: '오른쪽 방향', flip: 'slightleft' },
+  forkleft: { name: '갈림길 왼쪽', flip: 'forkright' },
+  exit: { name: '오른쪽 출구', path: 'M30 88V70Q30 60 37 53L65 25', tip: [78, 12], dir: 45, side: [27, 14] },
+  round: { name: '회전교차로', path: 'M46.5 88V82C46.5 72 64 70 64 54C64 39 46.5 41 46.5 31V29', tip: [MX, 12], dir: 90, lw: 13, hw: 19, len: 21, ring: [46, 55, 17.5, Math.PI * .25, Math.PI * 1.62] },
+  roundleft: { name: '회전교차로 왼쪽', path: 'M64 88V54A17.5 17.5 0 0 0 46.5 36.5H31', tip: [12, 36.5], dir: 180, lw: 13, hw: 19, len: 21, ring: [46.5, 54, 17.5, 0, Math.PI * 1.5] },
+  under: { name: '지하차도', path: 'M46.5 88V37', tip: [MX, 12], dir: 90, bar: 'over' },
+  above: { name: '고가도로', path: 'M46.5 88V37', tip: [MX, 12], dir: 90, bar: 'under' },
+  goal: { name: '목적지', pin: 1 },
+  forkright: { name: '갈림길 오른쪽', path: 'M30 88V74C30 56 59 58 59 40V37', tip: [59, 12], dir: 90, side: [28, 14] },
+};
+function navSign(c, kind, near, P, no) {
+  let s = SIGNS[kind]; c.save(); if (s.flip) { c.translate(2 * MX, 0); c.scale(-1, 1); s = SIGNS[s.flip]; }
+  const lw = s.lw || 18, rim = near ? P.rimNear : P.rim, white = '#ffffff';
+  if (s.pin) {
+    const pin = (r, y, k) => { c.beginPath(); c.arc(MX, 37, r, Math.PI * .86, Math.PI * 2.14); c.quadraticCurveTo(MX + r * .62, 37 + r * 1.1, MX, y); c.quadraticCurveTo(MX - r * .62, 37 + r * 1.1, MX - r * Math.cos(Math.PI * .14), 37 + r * Math.sin(Math.PI * .14)); c.closePath(); c.fillStyle = k; c.fill(); }, g = c.createLinearGradient(0, 88, 0, 14); g.addColorStop(0, near ? P.footNear : P.foot); g.addColorStop(.5, '#eef6ff'); g.addColorStop(1, white);
+    c.save(); if (near) { c.shadowColor = P.glow; c.shadowBlur = 40; } pin(25, 88, rim); c.restore(); pin(23, 83.5, g); c.fillStyle = rim; c.beginPath(); c.arc(MX, 37, 9.5, 0, 7); c.fill(); c.restore(); return;
+  }
+  if (s.side) { c.strokeStyle = DIM; c.lineWidth = 11; c.lineCap = 'butt'; c.beginPath(); c.moveTo(s.side[0], 80); c.lineTo(s.side[0], s.side[1]); c.stroke(); }
+  if (s.ring) { c.strokeStyle = DIM; c.lineWidth = lw; c.beginPath(); c.arc(...s.ring); c.stroke(); }
+  const bar = () => { c.fillStyle = '#000'; c.fillRect(12, 52, 69, 21); c.fillStyle = DIM; c.fillRect(12, 55, 69, 15); c.fillStyle = '#8fa3bf'; c.fillRect(12, 55, 69, 1.8); c.fillRect(12, 68.2, 69, 1.8); };
+  if (s.bar === 'under') { bar(); c.fillStyle = '#000'; c.fillRect(MX - 13, 50, 26, 25); }
+  const a = s.dir * Math.PI / 180, ux = Math.cos(a), uy = -Math.sin(a), hw = s.hw || 25.5, len = s.len || 27, way = new Path2D(s.path);
+  const shape = (col, w, r, i) => { c.fillStyle = c.strokeStyle = col; c.lineCap = 'butt'; c.lineWidth = w; c.stroke(way); const p = 3.6, b = len - 3, h = hw - 3, q = (t, n) => [s.tip[0] - ux * t - uy * n, s.tip[1] - uy * t + ux * n]; c.lineJoin = 'round'; c.lineWidth = r * 2; c.beginPath(); [q(p, 0), q(b, h), q(b, -h)].forEach((v, k) => (k ? c.lineTo(...v) : c.moveTo(...v))); c.closePath(); c.fill(); c.stroke(); };
+  const x0 = +s.path.match(/M([\d.]+)/)[1], g = c.createLinearGradient(x0, 92, ...s.tip); g.addColorStop(0, near ? P.footNear : P.foot); g.addColorStop(.45, near ? white : '#e6f3ff'); g.addColorStop(1, white);
+  c.save(); if (near) { c.shadowColor = P.glow; c.shadowBlur = 40; } shape(rim, lw, 3); c.restore(); shape(rim, lw, 3); shape(g, lw - 3.6, 1.2);
+  c.fillStyle = rim; c.fillRect(x0 - lw / 2, 86.2, lw, 1.8);
+  if (s.bar === 'over') bar();
+  if (s.ring && no) txt(c, no, MX - 1.5, 60, 14, '#ffffff', { b: 1, a: 'center' });
+  c.restore();
+}
+/** The whole block: sign, gauge (lit of 7 cells), road name, metres. */
+function navBlock(c, o, P) {
+  P = P || NAVBLUE; navSign(c, o.kind, o.near, P, o.no); const h = 79 / 7;
+  for (let i = 0; i < 7; i++) { c.fillStyle = i >= 7 - o.lit ? P.cells[i] : '#2b3646'; c.beginPath(); c.roundRect(91, 12 + i * h, 12, h - 3, 2); c.fill(); }
+  const col = o.near ? P.text : null; txt(c, o.road, 114, 35, 27, COL.white, { ko: 1 }); txt(c, o.d, 113, 88, 35, col || COL.white, { b: 1 }); const w = c.measureText(o.d).width; txt(c, o.u || 'm', 113 + w + 6, 88, 22, col || '#c9d5e4', { b: 1 });
+}
