@@ -1,12 +1,13 @@
 'use strict';
 // Speed camera and average-speed zone, the row under the navigation: x 12-226, y 98-132. On top of navparts.js.
 const CAMOK = { rim: '#ff9a1f', foot: '#ffc46b', glow: '#ff8a00', text: '#ffb84d', fill: ['#7a3d00', '#ff9a1f', '#ffe9c2'] }, CAMOVER = { rim: '#ff3b3b', foot: '#ff9a9a', glow: '#ff2020', text: '#ff6b6b', fill: ['#7a0010', '#ff2a2a', '#ffd0d0'] };
-/** The camera, soft like the arrows: body and lens. x, y: its left top (34 x 22). */
+/** The camera in flat colour, no gradient (the user's choice), with the glow. x, y: its left top (34 x 22). line: white with a coloured rim instead of filled. */
+let CAMLINE = 0;
 function camSign(c, x, y, P) {
-  const T = c.getTransform(), k = Math.hypot(T.a, T.b), keep = RUN; RUN = 2.6;
-  const img = softShape('camera', k, (q) => { q.translate(0, 20); q.beginPath(); q.roundRect(0, 1, 24.5, 20, 5); q.fill(); q.lineJoin = 'round'; q.lineWidth = 3; q.beginPath(); q.moveTo(22, 8.5); q.lineTo(32.5, 3.2); q.lineTo(32.5, 18.8); q.lineTo(22, 13.5); q.closePath(); q.fill(); q.stroke(); }, P, [0, 42, 0, 20], RUN, [17, 31, 99, 1.6]); RUN = keep;
-  c.save(); c.translate(x, y); c.imageSmoothingQuality = 'high'; c.save(); c.shadowColor = P.glow; c.shadowBlur = 7 * k; c.drawImage(img, RX, -20, RW, RH); c.restore();
-  const g = c.createRadialGradient(9.2, 11, 2.2, 9.2, 11, 4.8); g.addColorStop(0, P.rim); g.addColorStop(1, P.rim + '00'); c.fillStyle = g; c.fillRect(4, 6, 10.4, 10); c.restore();
+  const T = c.getTransform(), k = Math.hypot(T.a, T.b), body = (g) => { c.beginPath(); c.roundRect(g, 1 + g, 23.5 - 2 * g, 20 - 2 * g, 4.5 - g * .6); c.fill(); c.lineJoin = 'round'; c.lineWidth = 3 - g; c.beginPath(); c.moveTo(22, 8.8 + g * .5); c.lineTo(32.5 - g * .6, 3.4 + g * 1.4); c.lineTo(32.5 - g * .6, 18.6 - g * 1.4); c.lineTo(22, 13.2 - g * .5); c.closePath(); c.fill(); c.stroke(); };
+  c.save(); c.translate(x, y); c.fillStyle = c.strokeStyle = P.rim; c.save(); c.shadowColor = P.glow; c.shadowBlur = 7 * k; body(0); c.restore(); body(0);
+  if (CAMLINE) { c.fillStyle = c.strokeStyle = '#ffffff'; body(1.8); }
+  c.fillStyle = CAMLINE ? P.rim : '#000000'; c.beginPath(); c.arc(9, 11, 4, 0, 7); c.fill(); c.restore();
 }
 const unit = (c, v, u, x, y, sz, col, ucol, right) => { c.font = `900 ${sz}px SE`; const w = c.measureText(v).width; c.font = `900 ${Math.round(sz * .64)}px SE`; const uw = c.measureText(u).width, x0 = right ? x - w - sz * .17 - uw : x; txt(c, v, x0, y, sz, col, { b: 1 }); txt(c, u, x0 + w + sz * .17, y, Math.round(sz * .64), ucol, { b: 1 }); };
 /** o: { d, u, avg, f, over }. bar: with the gauge of the way left under the figures. */
