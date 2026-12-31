@@ -1,7 +1,7 @@
 <!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
 body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 6px}p{margin:0 0 14px;font-size:16px;color:#a9b4c2}canvas{width:1124px;height:560px;display:block;margin-bottom:28px}</style>
-<h1>스포츠 배치 1안</h1><p>① SPORT</p><canvas id="a" width="2248" height="1120"></canvas><p>② SPORT+ 레드존, 구간단속과 위험 경고까지 모든 자리가 찬 경우</p><canvas id="d" width="2248" height="1120"></canvas><p>③ 자리 이름. 초록 점선은 순정 ACC 자리, 노란 점선은 순정 표지 자리</p><canvas id="b" width="2248" height="1120"></canvas>
+<h1>스포츠 배치 2안</h1><p>① SPORT</p><canvas id="a" width="2248" height="1120"></canvas><p>② SPORT+ 레드존, 구간단속과 위험 경고까지 모든 자리가 찬 경우</p><canvas id="d" width="2248" height="1120"></canvas><p>③ 자리 이름. 초록 점선은 순정 ACC 자리, 노란 점선은 순정 표지 자리</p><canvas id="b" width="2248" height="1120"></canvas>
 <script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="layout.js"></script><script>
 const S = { rpm: 4.2, gear: 'S4', mode: 'SPORT', tq: 41.8, ps: 245, lo: '#7a1420', mid: '#ff5a2a', hi: '#ffd9a0', tag: '#ff8a4a' }, P = { rpm: 6.7, gear: 'M3', mode: 'SPORT+', tq: 39.8, ps: 372, lo: '#8f0010', mid: '#ff2020', hi: '#ffd0c0', tag: '#ff4040' };
 /** RPM where COMFORT has its economy gauge, filled upwards; gear and mode beside its head. */
@@ -13,19 +13,19 @@ function rpm(c, o) {
   c.fillStyle = '#fff'; c.fillRect(gx(yv) - 3, yv - 1, w + 16, 2);
   txt(c, o.gear, R, 46, 44, COL.white, { b: 1, a: 'right' }); txt(c, o.mode, R, 66, 15, o.tag, { a: 'right' });
 }
-/** Torque and power under the car, with ker_cluster's units and ends (60 kg.m, 400 PS). */
+/** Torque and power under the car: two long bars, no live figures; ker_cluster's units and scales (60 kg.m, 400 PS). */
 function force(c, o) {
-  [[o.tq.toFixed(1), 'kg.m', '토크', o.tq / 60, 3], [String(o.ps), 'PS', '마력', o.ps / 400, 3]].forEach(([v, u, k, f], i) => { const x = C0 - 98 + i * 105, w = 84, y = 225, h = 13, sk = h * .436;
-    const bar = (a, b, yy, hh, col) => poly(c, [[x + w * a, yy], [x + w * b, yy], [x + w * b + hh * .436, yy + hh], [x + w * a + hh * .436, yy + hh]], col), g = c.createLinearGradient(x, 0, x + w * f, 0); g.addColorStop(0, o.lo); g.addColorStop(.6, o.mid); g.addColorStop(1, o.hi);
-    txt(c, v, x, 216, 30, COL.white, { b: 1 });
-    bar(0, 1, y, h, '#4a4f58'); bar(0, f, y, h, g); [.25, .5, .75].forEach((q) => bar(q - .008, q + .008, y, h, '#0a0f18')); c.fillStyle = '#e4e4e4'; bar(.065, 1.065, y + h + 1.5, 3, '#e4e4e4'); bar(f - .012, f + .012, y - 3, h + 6, '#ffffff');
-    txt(c, k, x + 7, 262, 14, '#c9d5e4', { ko: 1 }); txt(c, u, x + 38, 262, 13, '#a9bccb'); });
+  [[o.tq, 60, 'kg.m', '토크', 192], [o.ps, 400, 'PS', '마력', 234]].forEach(([v, max, u, k, y]) => { const x = 280, w = 184, h = 14, f = v / max;
+    const bar = (a, b, yy, hh, col) => { const s0 = (yy - y) * .436, s1 = (yy + hh - y) * .436; poly(c, [[x + w * a + s0, yy], [x + w * b + s0, yy], [x + w * b + s1, yy + hh], [x + w * a + s1, yy + hh]], col); }, g = c.createLinearGradient(x, 0, x + w * f, 0); g.addColorStop(0, o.lo); g.addColorStop(.6, o.mid); g.addColorStop(1, o.hi);
+    bar(0, 1, y, h, '#4a4f58'); bar(0, f, y, h, g); [.25, .5, .75].forEach((q) => bar(q - .004, q + .004, y, h, '#0a0f18')); bar(0, 1, y + h + 1.5, 3, '#e4e4e4'); bar(f - .006, f + .006, y - 3, h + 6, '#ffffff');
+    [.25, .5, .75, 1].forEach((q) => txt(c, String(max * q), x + w * q + 9, y + 31, 13, '#a9bccb', { a: 'center' }));
+    txt(c, k, 240, y + 12, 15, '#e3eaf3', { ko: 1 }); txt(c, u, 240, y + 30, 13, '#a9bccb'); });
 }
 function screenOf(c, car, o, cam, warn) { roadCar(c, car, 12, 178, 56); left(c, cam, warn); rpm(c, o); force(c, o); speed(c); }
 function own(c, box, sl) {
   sl((y) => rx(-1.5, y), (y) => rx(1.5, y), 12, 178, '#ff6b6b'); txt(c, '도로', C0 - 13, 60, 13, '#ff6b6b', { ko: 1 }); box(C0 - 30, 111, 60, 60, '#ff6b6b'); txt(c, '내 차', C0 - 14, 146, 13, '#ffffff', { ko: 1 });
-  box(C0 - 102, 188, 101, 80, '#ff9a4a', '토크', C0 - 26, 214); box(C0 + 3, 188, 101, 80, '#ff9a4a', '마력', C0 + 73, 214);
-  sl((y) => rx(1.5, y) + 6, (y) => rx(1.5, y) + 55, 12, 264, '#7fb2ff'); txt(c, 'RPM', 497, 126, 14, '#7fb2ff'); box(477, 10, 78, 62, '#7fb2ff', '기어·모드', 490, 88);
+  [[187, '토크'], [229, '마력']].forEach(([y, n]) => { sl(() => 236, (q) => rx(1.5, q) + 13, y, y + 39, '#ff9a4a'); txt(c, n, 350, y + 17, 13, '#ff9a4a', { ko: 1 }); });
+  sl((y) => rx(1.5, y) + 15, (y) => rx(1.5, y) + 55, 12, 264, '#7fb2ff'); txt(c, 'RPM', 497, 126, 14, '#7fb2ff'); box(477, 10, 78, 62, '#7fb2ff', '기어·모드', 490, 88);
 }
 show([['a', (c, k) => screenOf(c, k, S, CAM)], ['d', (c, k) => screenOf(c, k, P, ZONE, '앞차 주의')], ['b', (c, k) => { screenOf(c, k, S, CAM); names(c, (box, sl) => own(c, box, sl)); }]]);
 </script>
