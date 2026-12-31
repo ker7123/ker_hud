@@ -2,6 +2,6 @@
 @font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
 body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 6px}p{margin:0 0 14px;font-size:16px;color:#a9b4c2}canvas{width:1124px;height:560px;display:block;margin-bottom:28px}</style>
 <h1>에코 배치 1안</h1><p>① ECO PRO</p><canvas id="a" width="2248" height="1120"></canvas><p>② ECO PRO, 구간단속 초과와 다음다음 안내까지 모든 자리가 찬 경우</p><canvas id="d" width="2248" height="1120"></canvas><p>③ 비교용: 확정한 컴포트</p><canvas id="b" width="2248" height="1120"></canvas>
-<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="../features/navparts.js"></script><script src="../features/camparts.js"></script><script src="layout.js"></script><script>
+<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="../features/navparts.js"></script><script src="../features/camparts.js"></script><script src="layout.js"></script><script src="../features/roadparts.js"></script><script>
 show([['a', (c, k) => calm(c, k, CAM, '', CYAN)], ['d', (c, k) => calm(c, k, ZONE, NEXT, CYAN)], ['b', (c, k) => calm(c, k, CAM)]]);
 </script>

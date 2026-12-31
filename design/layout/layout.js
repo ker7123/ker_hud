@@ -9,14 +9,15 @@ const BLUE = { nav: NAVBLUE }, CYAN = { nav: NAVCYAN };
 let TH = BLUE;
 const ARROWS = ['left', 'up', 'up', 'right'];
 /** The road between y top and bot, our car cw wide at its foot. The lines are the same in every mode; only the ends differ. */
-function roadCar(c, car, top, bot, cw) {
+function roadCar(c, car, top, bot, cw, st) {
   // road
   const rd = (l0, l1, y0, y1, f) => poly(c, [[rx(l0, y0), y0], [rx(l1, y0), y0], [rx(l1, y1), y1], [rx(l0, y1), y1]], f);
   const fade = (col) => { const g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, col + '00'); g.addColorStop(.3, col + 'cc'); g.addColorStop(.9, col + 'ff'); g.addColorStop(1, col + '00'); return g; };
   rd(-1.5, 1.5, top, bot, fade('#1f232a'));
   [-1.5, 1.5].forEach((l) => rd(l - .02, l + .02, top, bot, fade('#eef4fc')));
   [-.5, .5].forEach((l) => { for (let y = top + 10, h = 13; y < bot - 20; h *= 1.34) { rd(l - .02, l + .02, y, Math.min(bot, y + h), fade('#eef4fc')); y += h * 2.1; } });
-  c.imageSmoothingQuality = 'high'; c.drawImage(car, C0 - cw / 2, bot - 8 - cw * 1.0125 - .2, cw, cw * 1.0125);
+  if (st) roadState(c, st, top, bot, cw);
+  c.imageSmoothingQuality = 'high'; if (st && st.blink) car = CARS['own-blink-r']; c.drawImage(car, C0 + (st && st.shift || 0) * laneW(bot - 8) - cw / 2, bot - 8 - cw * 1.0125 - .2, cw, cw * 1.0125);
 }
 function light(c) {
   // traffic light over the road, in line with the car and the lanes (red, amber, left arrow, green)
@@ -48,6 +49,7 @@ function economy(c) {
   txt(c, 'Ø 12.5', R, 86, 16, GREY, { a: 'right' });
 }
 function speed(c) { txt(c, '87', 218, 269, 36, '#62666d', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#62666d', { ko: 1 }); }
+const ROAD = { lead: { y: 106 }, cars: [['truck', -1, 116], ['right-big', 1, 93]] }, ROADS = { lead: { y: 74 }, cars: [['truck', -1, 80], ['right-big', 1, 58]] };      // cars around, as an example: COMFORT and ECO PRO, SPORT
 const NEXT = { kind: 'right', d: '200', u: 'm', road: '테헤란로' }, CAM = { d: Q.get('cam') || '420', u: Q.get('camu') || 'm', f: .7 }, ZONE = { avg: Q.get('avg') || '102', d: Q.get('zone') || '3.2', u: 'km', f: .55, over: 1 };
 /** The names of the places over a darkened screen; own(box, sl) adds the mode's. */
 function names(c, own) {
@@ -59,7 +61,7 @@ function names(c, own) {
   own(box, sl);
 }
 /** COMFORT and ECO PRO: one layout, two colour sets. */
-function calm(c, car, cam, next, theme) { TH = theme || BLUE; roadCar(c, car, 50, 216, 64); light(c); left(c, cam, next, TH.nav); lanes(c); economy(c); speed(c); TH = BLUE; }
+function calm(c, car, cam, next, theme, st) { TH = theme || BLUE; roadCar(c, car, 50, 216, 64, st || ROAD); light(c); left(c, cam, next, TH.nav); lanes(c); economy(c); speed(c); TH = BLUE; }
 /** panels: [canvas id, draw(c, car)] */
-async function show(panels) { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const car = await load('../parts/own.png');
+async function show(panels) { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const car = await load('../parts/own.png'); await loadCars();
   for (const [id, draw] of panels) { const c = document.getElementById(id).getContext('2d'); c.scale(4, 4); c.fillStyle = '#000'; c.fillRect(0, 0, VW, VH); draw(c, car); } }

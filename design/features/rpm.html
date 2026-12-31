@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
+body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 18px}h2{font-size:20px;margin:0}canvas{display:block;width:550px}p{margin:0 0 8px;font-size:16px;color:#a9b4c2;}
+.r{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px;margin-bottom:30px}.p canvas{image-rendering:pixelated}</style>
+<h1>RPM 게이지 색</h1><div class="r" id="r" style="grid-template-columns:repeat(3,1fr);gap:24px"></div>
+<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="navparts.js"></script><script src="camparts.js"></script><script src="../layout/layout.js"></script><script src="roadparts.js"></script><script src="rpmparts.js"></script><script>
+const pic = (x, y, w, h, k, draw) => { const c = cv(w * k, h * k), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.scale(k, k); g.translate(-x, -y); draw(g); return c; };
+const fig = (t, s, c, to) => { const d = document.createElement('div'); d.innerHTML = '<h2 style="margin:0 0 2px"></h2><p style="margin:0 0 8px"></p>'; d.children[0].textContent = t; d.children[1].textContent = s; d.append(c); document.getElementById(to).append(d); };
+(async () => { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1')));
+  [['3200', '4000 아래: 흰색', 3.2, 'S4'], ['5100', '4000부터: 노랑', 5.1, 'S3'], ['6700', '6500부터: 빨강', 6.7, 'S3']].forEach(([t, s, n, gear]) => { const c = pic(392, 0, 170, 280, 4, (g) => rpm(g, { rpm: n, gear, mode: 'SPORT' })); c.style.width = '358px'; c.style.height = 'auto'; fig(t, s, c, 'r'); }); })();
+</script>
