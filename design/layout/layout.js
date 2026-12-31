@@ -4,8 +4,8 @@
 const C0 = 336, V = -100, B0 = 216, LW = 92, rx = (l, y) => C0 + l * LW * (y - V) / (B0 - V);      // l: lanes from the middle
 const Q = new URLSearchParams(location.search), NAV_ROAD = Q.get('road') || '강남대로', NAV_DIST = Q.get('dist') || '300', NAV_UNIT = Q.get('unit') || 'm';
 const M = 12, R = VW - 10;
-/** What a mode colours: nav = navigation, accent = the lane to take, fill = economy gauge from its start to its end, num = scale, unit = km/L. ECO PRO has ker_cluster's cyan. */
-const BLUE = { nav: NAVBLUE, accent: COL.blue, fill: ['#a8a8a8', '#ffffff'], num: '#a9bccb', unit: '#a9bccb' }, CYAN = { nav: NAVCYAN, accent: '#00a6cc', fill: ['#00a6cc', '#45ddff', '#d6fcff'], num: '#a5dcec', unit: '#45ddff' };
+/** What a mode colours: the navigation arrows, nothing else. */
+const BLUE = { nav: NAVBLUE }, CYAN = { nav: NAVCYAN };
 let TH = BLUE;
 const ARROWS = ['left', 'up', 'up', 'right'];
 /** The road between y top and bot, our car cw wide at its foot. The lines are the same in every mode; only the ends differ. */
@@ -13,41 +13,41 @@ function roadCar(c, car, top, bot, cw) {
   // road
   const rd = (l0, l1, y0, y1, f) => poly(c, [[rx(l0, y0), y0], [rx(l1, y0), y0], [rx(l1, y1), y1], [rx(l0, y1), y1]], f);
   const fade = (col) => { const g = c.createLinearGradient(0, top, 0, bot); g.addColorStop(0, col + '00'); g.addColorStop(.3, col + 'cc'); g.addColorStop(.9, col + 'ff'); g.addColorStop(1, col + '00'); return g; };
-  rd(-1.5, 1.5, top, bot, fade('#1a2438'));
+  rd(-1.5, 1.5, top, bot, fade('#1f232a'));
   [-1.5, 1.5].forEach((l) => rd(l - .02, l + .02, top, bot, fade('#eef4fc')));
   [-.5, .5].forEach((l) => { for (let y = top + 10, h = 13; y < bot - 20; h *= 1.34) { rd(l - .02, l + .02, y, Math.min(bot, y + h), fade('#eef4fc')); y += h * 2.1; } });
   c.imageSmoothingQuality = 'high'; c.drawImage(car, C0 - cw / 2, bot - 8 - cw * 1.0125 - .2, cw, cw * 1.0125);
 }
 function light(c) {
   // traffic light over the road, in line with the car and the lanes (red, amber, left arrow, green)
-  c.fillStyle = '#131a26'; c.strokeStyle = '#7d8ca3'; c.lineWidth = 1.2; c.beginPath(); c.roundRect(C0 - 52, 12, 104, 28, 14); c.fill(); c.stroke();
+  c.fillStyle = '#16191e'; c.strokeStyle = '#8b919a'; c.lineWidth = 1.2; c.beginPath(); c.roundRect(C0 - 52, 12, 104, 28, 14); c.fill(); c.stroke();
   ['#ff3b30', '#33302a', '#26332c', '#26332c'].forEach((f, i) => { c.fillStyle = f; c.beginPath(); c.arc(C0 - 36 + i * 24, 26, 9.5, 0, 7); c.fill(); }); arrow(c, 'left', C0 + 12 - 5.6, 26 - 7, 13, '#4d5f55');
 }
 function left(c, cam, next, P) {
   navBlock(c, { kind: 'left', road: NAV_ROAD, d: NAV_DIST, u: NAV_UNIT, f: .6 }, P);
   // outside temperature, clock
-  txt(c, '10:42', M, 218, 20, '#c9d5e4'); txt(c, '24.5°C', 172, 218, 20, '#c9d5e4', { a: 'right' });
+  txt(c, '10:42', M, 218, 20, GREY); txt(c, '24.5°C', 172, 218, 20, GREY, { a: 'right' });
   // speed camera or average-speed zone under the navigation
   if (cam) camRow(c, cam, 1);
   // speed limit where BMW's own sign stands; the turn after the next in the place over the clock
   sign(c, 61.5, 248, 21, '100', false);
-  if (next) navNext(c, next, P);
+  if (next) navNext(c, next, P, !!next.road);
 }
 function lanes(c) {
   // lanes
-  ARROWS.forEach((k, i) => { const w = 44, x = C0 - 88 + i * w; c.fillStyle = i ? '#1a2436' : TH.accent; c.fillRect(x + 1.5, 228, w - 3, 40); arrow(c, k, x + 7, 233, 30, i ? '#8c9cb6' : '#ffffff'); });
+  ARROWS.forEach((k, i) => { const w = 44, x = C0 - 88 + i * w; c.fillStyle = i ? '#23272e' : '#f4f7fb'; c.fillRect(x + 1.5, 228, w - 3, 40); arrow(c, k, x + 7, 233, 30, i ? '#8b919a' : '#0c0e12'); });
 }
 function economy(c) {
   // economy gauge of ker_cluster's COMFORT, leaning the other way: filled downwards, the last cell is recuperation
   const y0 = 14, y1 = 262, w = 13, gx = (y) => rx(1.5, y) + 34, Y = (f) => y0 + (y1 - y0) * f, st = (a, b, o, ww, f) => poly(c, [[gx(a) + o, a], [gx(a) + o + ww, a], [gx(b) + o + ww, b], [gx(b) + o, b]], f), v = 12.3, yv = Y(v / 75);
-  st(y0, Y(.8) - 1, 0, w, '#5b6068'); const g = c.createLinearGradient(0, y0, 0, yv); TH.fill.forEach((q, i) => g.addColorStop(i / (TH.fill.length - 1), q)); st(y0, yv, 0, w, g); st(y0, Y(.8) - 1, w + 1.5, 4, '#e4e4e4');
-  st(Y(.8) + 1, y1, 0, w, '#5b6068'); st(Y(.8) + 1, y1, w + 1.5, 4, '#00c8ff');
-  [0, 15, 30, 45].forEach((n) => { const y = Y(n / 75); if (n) st(y - .75, y + .75, 0, w, '#0a0f18'); txt(c, String(n), gx(y) - 5, n ? y + 5 : y + 10, 13, TH.num, { a: 'right' }); });
-  { const x = gx(yv) - 3; needle(c, [[x, yv - 1], [x + w + 16, yv - 1], [x + w + 16, yv + 1], [x, yv + 1]], TH.nav.glow); }
-  txt(c, '12.3', R, 40, 28, COL.white, { b: 1, a: 'right' }); txt(c, 'km/L', R, 57, 13, TH.unit, { a: 'right' });
-  txt(c, 'Ø 12.5', R, 86, 16, TH.num, { a: 'right' });
+  st(y0, Y(.8) - 1, 0, w, TRACK); const g = c.createLinearGradient(0, y0, 0, yv); whiteFill(g); st(y0, yv, 0, w, g); st(y0, Y(.8) - 1, w + 1.5, 4, '#e4e4e4');
+  st(Y(.8) + 1, y1, 0, w, TRACK); st(Y(.8) + 1, y1, w + 1.5, 4, '#e4e4e4');
+  [0, 15, 30, 45].forEach((n) => { const y = Y(n / 75); if (n) st(y - .75, y + .75, 0, w, TICK); txt(c, String(n), gx(y) - 5, n ? y + 5 : y + 10, 13, GREY, { a: 'right' }); });
+  { const x = gx(yv) - 3; needle(c, [[x, yv - 1], [x + w + 16, yv - 1], [x + w + 16, yv + 1], [x, yv + 1]], WGLOW); }
+  txt(c, '12.3', R, 40, 28, COL.white, { b: 1, a: 'right' }); txt(c, 'km/L', R, 57, 13, GREY, { a: 'right' });
+  txt(c, 'Ø 12.5', R, 86, 16, GREY, { a: 'right' });
 }
-function speed(c) { txt(c, '87', 218, 269, 36, '#5d6878', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#5d6878', { ko: 1 }); }
+function speed(c) { txt(c, '87', 218, 269, 36, '#62666d', { b: 1, a: 'right' }); txt(c, '순정 속도', 109, 266, 13, '#62666d', { ko: 1 }); }
 const NEXT = { kind: 'right', d: '200', u: 'm', road: '테헤란로' }, CAM = { d: Q.get('cam') || '420', u: Q.get('camu') || 'm', f: .7 }, ZONE = { avg: Q.get('avg') || '102', d: Q.get('zone') || '3.2', u: 'km', f: .55, over: 1 };
 /** The names of the places over a darkened screen; own(box, sl) adds the mode's. */
 function names(c, own) {

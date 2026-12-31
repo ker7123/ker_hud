@@ -1,8 +1,11 @@
 'use strict';
 // Navigation signs, the user's choice (glass, white inside, coloured rim). Box: x 12-81, y 12-88 of the HUD's visible part. On top of scene4base.js, scene4.js.
-const NAVBLUE = { rim: '#58b4ff', foot: '#8accff', glow: '#3f9dff', text: '#8accff', fill: ['#0b3f8f', '#1f86ff', '#bfe6ff'] };
-const NAVRED = { rim: '#ff7a5c', foot: '#ffb3a1', glow: '#ff5136', text: '#ffa08c', fill: ['#7a1420', '#ff5a2a', '#ffd9a0'] };      // SPORT and SPORT+
-const NAVCYAN = { rim: '#45ddff', foot: '#8beaff', glow: '#1fcfff', text: '#7fe6ff', fill: ['#006a85', '#1cc4e8', '#d6fcff'] };      // ECO PRO
+// One tone for the whole HUD (the user's choice): only the navigation arrows carry the mode's colour; everything else is white and grey, red only for speeding.
+const GREY = '#c2c8d0', TRACK = '#474c55', TICK = '#0c0e12', FILL = ['#8d929a', '#d4d8de', '#ffffff'], WGLOW = '#ffffff';
+const whiteFill = (g, F) => { (F || FILL).forEach((q, i) => g.addColorStop([0, .6, 1][i], q)); return g; };
+const NAVBLUE = { rim: '#58b4ff', foot: '#8accff', glow: '#3f9dff' };
+const NAVRED = { rim: '#ff7a5c', foot: '#ffb3a1', glow: '#ff5136' };      // SPORT and SPORT+
+const NAVCYAN = { rim: '#45ddff', foot: '#8beaff', glow: '#1fcfff' };      // ECO PRO
 const DIM = '#46566e', MX = 46.5;
 /** path: SVG path of the way's middle, ending inside the head; tip, dir (degrees, 0 = right, 90 = up); under/over: drawn before/after; hw, lw: half head, way width. */
 const SIGNS = {
@@ -67,19 +70,19 @@ function navSign(c, kind, P, no) {
   if (s.ring && no) txt(c, no, MX - 1.5, 60, 14, '#ffffff', { b: 1, a: 'center' });
   c.restore();
 }
-/** A white needle with the mode's glow, for every gauge. pts: its corners. */
-function needle(c, pts, glow) { c.save(); c.shadowColor = glow; c.shadowBlur = 7 * c.getTransform().d; for (let i = 0; i < 3; i++) poly(c, pts, '#ffffff'); c.restore(); }
+/** A white needle with its glow, for every gauge. pts: its corners. */
+function needle(c, pts, glow) { c.save(); c.shadowColor = glow; c.shadowBlur = 6 * c.getTransform().d; for (let i = 0; i < 2; i++) poly(c, pts, '#ffffff'); c.restore(); }
 /** The whole block: sign, gauge of the way left (f 0..1, built like the RPM gauge, sinks as the turn comes near), road name, metres. */
 function navBlock(c, o, P) {
   P = P || NAVBLUE; navSign(c, o.kind, P, o.no);
-  const x = 91, w = 9, y0 = 12, y1 = 88, y = y1 - (y1 - y0) * o.f, g = c.createLinearGradient(0, y1, 0, y); P.fill.forEach((q, i) => g.addColorStop([0, .6, 1][i], q));
-  c.fillStyle = '#4a4f58'; c.fillRect(x, y0, w, y1 - y0); c.fillStyle = g; c.fillRect(x, y, w, y1 - y); c.fillStyle = '#0a0f18'; [.25, .5, .75].forEach((q) => c.fillRect(x, y1 - (y1 - y0) * q - .75, w, 1.5));
-  c.fillStyle = '#e4e4e4'; c.fillRect(x + w + 1.5, y0, 2.5, y1 - y0); needle(c, [[x - 2.5, y - 1], [x + w + 6, y - 1], [x + w + 6, y + 1], [x - 2.5, y + 1]], P.glow);
-  const col = o.near ? P.text : null; txt(c, o.road, 114, 35, 27, COL.white, { ko: 1 }); txt(c, o.d, 113, 88, 35, col || COL.white, { b: 1 }); const tw = c.measureText(o.d).width; txt(c, o.u || 'm', 113 + tw + 6, 88, 22, col || '#c9d5e4', { b: 1 });
+  const x = 91, w = 9, y0 = 12, y1 = 88, y = y1 - (y1 - y0) * o.f, g = whiteFill(c.createLinearGradient(0, y1, 0, y));
+  c.fillStyle = TRACK; c.fillRect(x, y0, w, y1 - y0); c.fillStyle = g; c.fillRect(x, y, w, y1 - y); c.fillStyle = TICK; [.25, .5, .75].forEach((q) => c.fillRect(x, y1 - (y1 - y0) * q - .75, w, 1.5));
+  c.fillStyle = '#e4e4e4'; c.fillRect(x + w + 1.5, y0, 2.5, y1 - y0); needle(c, [[x - 2.5, y - 1], [x + w + 6, y - 1], [x + w + 6, y + 1], [x - 2.5, y + 1]], WGLOW);
+  txt(c, o.road, 114, 35, 27, COL.white, { ko: 1 }); txt(c, o.d, 113, 88, 35, COL.white, { b: 1 }); const tw = c.measureText(o.d).width; txt(c, o.u || 'm', 113 + tw + 6, 88, 22, GREY, { b: 1 });
 }
 /** The turn after the next, under the camera row: x 12-205, y 138-182. Quieter than the turn itself: small sign, no gauge. o: { kind, d, u, road }. two: with the road's name, on two lines. */
 function navNext(c, o, P, two) {
   const k = .47, sx = two ? 12 : 63; c.save(); c.translate(sx - 12 * k, 160 - 50 * k); c.scale(k, k); navSign(c, o.kind, P, o.no); c.restore();
-  const x = two ? 56 : 107, y = two ? 179 : 170, sz = two ? 22 : 27; txt(c, two ? '이어서 ' + o.road : '이어서', two ? 56 : 12, two ? 156 : 166, two ? 15 : 16, '#c9d5e4', { ko: 1 });
-  txt(c, o.d, x, y, sz, COL.white, { b: 1 }); const w = c.measureText(o.d).width; txt(c, o.u || 'm', x + w + 5, y, Math.round(sz * .64), '#c9d5e4', { b: 1 });
+  const x = two ? 56 : 107, y = two ? 179 : 170, sz = two ? 22 : 27; txt(c, two ? '이어서 ' + o.road : '이어서', two ? 56 : 12, two ? 156 : 166, two ? 15 : 16, GREY, { ko: 1 });
+  txt(c, o.d, x, y, sz, COL.white, { b: 1 }); const w = c.measureText(o.d).width; txt(c, o.u || 'm', x + w + 5, y, Math.round(sz * .64), GREY, { b: 1 });
 }
