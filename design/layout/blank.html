@@ -1,0 +1,20 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
+body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1224px}h1{font-size:26px;margin:0;padding:24px 50px 4px}p{margin:0;padding:0 50px;font-size:16px;color:#a9b4c2}
+svg{display:block}text{font-family:Pre;font-weight:700}</style>
+<h1>빈 화면 배치도</h1><p>앞유리에 보이는 부분 562×280. 칸 이름은 가로 A~H, 세로 1~4 (예: 왼쪽 위 = A1)</p><svg id="s" width="1224" height="690"></svg>
+<script>
+const K = 2, X0 = 50, Y0 = 50, W = 562, H = 280, X = (v) => X0 + v * K, Y = (v) => Y0 + v * K, o = [];
+const rect = (x, y, w, h, a) => o.push(`<rect x="${X(x)}" y="${Y(y)}" width="${w * K}" height="${h * K}" ${a}/>`), text = (x, y, s, f, t, a = '') => o.push(`<text x="${x}" y="${y}" font-size="${s}" fill="${f}" ${a}>${t}</text>`);
+rect(0, 0, W, H, 'fill="#000"');
+for (let i = 0; i <= 8; i++) { if (i && i < 8) o.push(`<path d="M${X(i * W / 8)} ${Y(0)}V${Y(H)}" stroke="#3a4658" stroke-width="1"/>`); if (i < 8) text(X((i + .5) * W / 8), Y0 - 14, 22, '#eef2f7', 'ABCDEFGH'[i], 'text-anchor="middle"'); }
+for (let j = 0; j < 4; j++) { if (j) o.push(`<path d="M${X(0)} ${Y(j * 70)}H${X(W)}" stroke="#3a4658" stroke-width="1"/>`); text(X0 - 24, Y(j * 70 + 35) + 8, 22, '#eef2f7', j + 1, 'text-anchor="middle"'); }
+rect(10, 10, W - 20, H - 20, 'fill="none" stroke="#6b7a90" stroke-width="1" stroke-dasharray="3 5"');
+rect(109, 73, 112, 155, 'fill="#06170d" stroke="#3ddc84" stroke-width="2" stroke-dasharray="8 6"'); text(X(165), Y(176), 20, '#3ddc84', '순정 ACC 자리', 'text-anchor="middle"'); text(X(165), Y(176) + 24, 15, '#3ddc84', '순정 표시를 끄면 사용 가능', 'text-anchor="middle"');
+rect(34, 225, 55, 55, 'fill="#1c1303" stroke="#ffb21f" stroke-width="2" stroke-dasharray="8 6"'); text(X(61.5), Y(250), 18, '#ffb21f', '순정 표지', 'text-anchor="middle"'); text(X(61.5), Y(250) + 22, 14, '#ffb21f', '끄면 사용 가능', 'text-anchor="middle"');
+rect(103, 228, 124, 52, 'fill="#071c38" stroke="#4aa3ff" stroke-width="3"'); text(X(218), Y(269), 72, '#ffffff', '87', 'text-anchor="end" style="font-family:SE;font-weight:900"'); text(X(103) + 12, Y(228) + 46, 18, '#8cc4ff', '순정 속도'); text(X(103) + 12, Y(228) + 70, 15, '#8cc4ff', '항상 비워 둠');
+for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) text(X(i * W / 8) + 30, Y(j * 70) + (j === 3 ? 23 : 42), 14, '#5f6f86', 'ABCDEFGH'[i] + (j + 1));
+const L = (x, c, d, t) => { o.push(`<rect x="${x}" y="642" width="26" height="18" fill="${c}22" stroke="${c}" stroke-width="2" ${d}/>`); text(x + 36, 657, 16, '#c9d3e0', t); };
+L(50, '#4aa3ff', '', '쓸 수 없는 자리'); L(230, '#3ddc84', 'stroke-dasharray="5 4"', '순정 ACC'); L(360, '#ffb21f', 'stroke-dasharray="5 4"', '순정 표지'); L(490, '#6b7a90', 'stroke-dasharray="3 4"', '가장자리 10px 안쪽 (글자는 이 안에만)');
+document.getElementById('s').innerHTML = o.join('');
+</script>
