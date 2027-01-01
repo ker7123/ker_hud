@@ -1,0 +1,17 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HUD 시험판 미리보기</title><style>
+body{margin:0;background:#20242b;color:#eef2f7;font:600 15px/1.5 "Malgun Gothic","Apple SD Gothic Neo",sans-serif;padding:20px}main{max-width:1124px;margin:auto}h1{font-size:22px;margin:0 0 4px}p{margin:0 0 14px;color:#a9b4c2;font-weight:400}
+#s{position:relative;overflow:hidden;width:100%;aspect-ratio:562/280;background:#000}#s.day{background:linear-gradient(#8d949b,#6f7479 35%,#55585c)}#s canvas{position:absolute;width:142.349%;left:-21.174%;top:-35.714%;height:auto}#s.day canvas{mix-blend-mode:plus-lighter;opacity:.85}#s.all{aspect-ratio:800/480}#s.all canvas{width:100%;left:0;top:0}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}button{font:inherit;color:inherit;background:#343a44;border:1px solid #4b5360;border-radius:8px;padding:8px 14px;cursor:pointer}button[aria-pressed=true]{background:#eef2f7;color:#14171c}button:focus-visible{outline:3px solid #58b4ff;outline-offset:2px}</style>
+<main><h1>HUD 시험판 미리보기</h1><p>가짜 값으로 24초를 반복합니다. 차에서 쓸 화면 코드와 그림 그대로입니다.</p><div id="s"><canvas id="c" width="800" height="480"></canvas></div>
+<nav id="n"><button data-p="ca">컴포트</button><button data-p="sa">스포츠</button><button data-p="grid">가장자리 시험</button><button data-t="b">25ms 방식</button><button data-t="day">낮 (대략)</button></nav><p id="i"></p></main>
+<script>/*EMU*/</script><script>/*VIEW*/</script><script>/*DATA*/
+(async () => {
+  const img = {}; for (const k of Object.keys(PICS)) { const i = new Image(); i.src = PICS[k]; await i.decode(); img[k] = i; }
+  const q = new URLSearchParams(location.search), $ = (x) => document.getElementById(x), emu = new KerEmu.Emu($('c')), logs = [];
+  const view = KerHud.build(emu, A, (n) => img[n], KerEmu.text, (m) => logs.push(m)); let page = q.get('p') || 'ca', b = false, day = false, n = 0, last = performance.now();
+  const go = () => { const p = page === 'grid' ? page : page[0] + (b ? 'b' : 'a'); view.show(p); $('s').className = (day ? 'day ' : '') + (page === 'grid' ? 'all' : ''); document.querySelectorAll('button').forEach((e) => e.setAttribute('aria-pressed', e.dataset.p ? e.dataset.p[0] === page[0] : e.dataset.t === 'b' ? b : day)); };
+  if (q.get('p')) b = q.get('p')[1] === 'b'; $('n').onclick = (e) => { const d = e.target.dataset; if (d.p) page = d.p; if (d.t === 'b') b = !b; if (d.t === 'day') day = !day; if (d.p || d.t) go(); };
+  go(); window.T = { view, emu, logs, go: (p) => { page = p; b = p[1] === 'b'; go(); }, day: (d) => { day = d; go(); } };
+  (function frame(t) { emu.draw(t); n++; if (t - last > 1000) { $('i').textContent = '이 PC에서 초당 ' + Math.round(n * 1000 / (t - last)) + '장. 차의 속도는 차에서만 알 수 있습니다.' + (emu.errors.length ? ' 오류: ' + emu.errors[0] : ''); n = 0; last = t; } requestAnimationFrame(frame); })(performance.now());
+})();
+</script></html>

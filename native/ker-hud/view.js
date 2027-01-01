@@ -1,158 +1,204 @@
-// ker-hud: the frame test's picture. The same file runs in the car (hud.js, Node 8) and in the PC preview (WebGL).
-// Pictures go to the display once (ETC2 / a small RGBA sheet); after that only numbers: each moving thing is one uniform.
+// ker-hud: the frame test's picture, the approved design with made-up values. The same file runs in the car (hud.js, Node 8) and
+// in the PC preview (WebGL). Pictures go to the display once; after that only numbers: each moving thing is one uniform.
 //   'a': the display's renderer plays the motion by itself (animations, nothing sent per frame)
 //   'b': the service sends the numbers itself every 25 ms
 // Co-ordinates are the mock-up's (0,0 = top left of what the windscreen shows, 562 x 280); OX, OY put them on the 800 x 480 HUD.
 'use strict';
 (function (root) {
-const OX = 119, OY = 100, VW = 562, VH = 280, D = 12.3, CX = 398, HY = 32, KX = 136 / 3.3, KY = 244;   // the camera: docs/STATUS.md 2
-const LOOP = 24000, SPEED = 24.75, STEP = 125, TICK = 25;                                             // 24.75 m/s x 24 s = 66 dashes: the loop has no seam
+const OX = 119, OY = 100, D = 12.3, C0 = 336, KX = 136 / 3.3, KY = 244;        // the camera: docs/STATUS.md 2; each mode's V (horizon) and F (size): look.json cams
+const LOOP = 24000, SPEED = 24.75, STEP = 125, TICK = 25;                     // 24.75 m/s x 24 s = 66 dashes: the loop has no seam
+const MODES = { c: 'COMFORT', s: 'SPORT' };
 
 /* ------------------------------------------------------------------ made-up drive, 24 s and again (t in s) */
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, k) => a + (b - a) * k, soft = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 function pass(t, t0, t1, z0, z1) {   // a car in the next lane from z0 to z1 (m) between t0 and t1; it fades in and out
     if (t < t0 || t > t1) return [t < t0 ? z0 : z1, 0];
-    const k = (t - t0) / (t1 - t0); return [mix(z0, z1, k * k * (3 - 2 * k)), clamp(Math.min(t - t0, t1 - t) / 0.6, 0, 1)];
+    return [mix(z0, z1, soft((t - t0) / (t1 - t0))), clamp(Math.min(t - t0, t1 - t) / 0.6, 0, 1)];
 }
+/** Value at t of [[t, v], ...], eased from point to point. */
+function along(P, t) { for (let i = 1; i < P.length; i++) if (t <= P[i][0]) return mix(P[i - 1][1], P[i][1], soft((t - P[i - 1][0]) / (P[i][0] - P[i - 1][0]))); return P[P.length - 1][1]; }
+const ECO = [[0, 11], [3, 6.2], [6, 14], [9, 21.8], [12, 17], [15, 38], [17, 52], [18, 0], [21, 0], [22.5, 9], [24, 11]];
+const RPM = [[0, 1.4], [3.2, 6.7], [3.5, 4.5], [6.4, 6.8], [6.7, 4.9], [10, 6.6], [10.3, 5.1], [13, 5.6], [17, 3.2], [20, 2.1], [24, 1.4]];
+const PULL = [[0, 0.1], [0.5, 1], [3.1, 1], [3.25, 0.3], [3.6, 1], [6.3, 1], [6.45, 0.3], [6.8, 1], [9.9, 1], [10.05, 0.3], [10.4, 1], [12.5, 1], [14, 0.3], [20, 0.1], [24, 0.1]];
+const GEAR = [[3.35, 'S2'], [6.55, 'S3'], [10.15, 'S4'], [16, 'S5'], [19, 'S4'], [21.5, 'S3'], [24, 'S2']];
+const LIGHT = [[6, 'r'], [9, 'rl'], [15, 'g'], [18, 'gl'], [20, 'a'], [24, '']];        // '' = none recognized: the sign goes
+const at = (L, t) => { for (let i = 0; i < L.length; i++) if (t < L[i][0]) return L[i][1]; return L[L.length - 1][1]; };
 function drive(t) {
-    const w = 2 * Math.PI / 24, z = 21 + 8 * Math.sin(w * t) + 1.5 * Math.sin(3 * w * t), v = 8 * w * Math.cos(w * t) + 4.5 * w * Math.cos(3 * w * t);
-    const r = t < 14.5 ? pass(t, 4, 14, 62, 2) : pass(t, 15, 23.5, 2, 62);
+    const w = 2 * Math.PI / 24, r = t < 14.5 ? pass(t, 4, 14, 62, 2) : pass(t, 15, 23.5, 2, 62), rpm = along(RPM, t), pull = along(PULL, t);
+    const tq = pull * clamp(20 + 12 * rpm, 0, 51) * (rpm > 5.2 ? 1 - (rpm - 5.2) * 0.12 : 1);      // kg.m, the shape of a turbo engine
     return {
-        lead: [z, 1, 0.12 * Math.sin(2 * w * t)], gap: z, rel: v * 3.6,
+        lead: [34 + 6 * Math.sin(w * t) + 1.5 * Math.sin(3 * w * t), 1, 0.12 * Math.sin(2 * w * t)],
         left: pass(t, 1, 11.5, 2, 62).concat(0), truck: pass(t, 11, 23, 74, 4.2).concat(0), right: r.concat(0),
-        rpm: 0.30 + 0.12 * Math.sin(w * t) + 0.05 * Math.sin(5 * w * t), turn: Math.max(10, Math.round((500 - 20 * t) / 10) * 10)
+        nav: clamp(1 - t / 23.5, 0, 1), cam: clamp(1 - t / 23.5, 0, 1), over: t > 7 && t < 14 ? 1 : 0,
+        eco: along(ECO, t), regen: clamp(Math.min(t - 18, 21 - t) / 0.3, 0, 1), rpm: rpm, gear: at(GEAR, t), light: at(LIGHT, t),
+        tq: tq, ps: clamp(tq * 9.80665 * rpm * 1000 / 7023.5, 0, 400)
     };
 }
 
 /* ------------------------------------------------------------------ shaders (GLSL ES 1.00; all give premultiplied colour) */
-const HEAD = 'precision highp float;varying vec2 v_uv;uniform vec4 u_r;\n#define P (u_r.xy+v_uv*u_r.zw)\n';
-const F = (v) => { const s = String(+v.toFixed(5)); return /[.e]/.test(s) ? s : s + '.0'; };
-const CAM = '#define S(z) (' + F(D) + '/(' + F(D) + '+(z)))\n#define GX(x,s) (' + F(CX) + '+(x)*' + F(KX) + '*(s))\n#define GY(s) (' + F(HY) + '+' + F(KY) + '*(s))\n';
-const ROAD = HEAD + CAM + 'uniform float u_d;\n' +
-    // strength along the road as the mock-up's: full to 0.8 z, 0.188 at 1.5 z, 0.094 at the far end (heights k = 1 at the bottom, 0 at the horizon)
-    'float fade(float k,float z){float a=S(z*.8),b=S(z*1.5),e=S(160.);return k>a?1.:k>b?mix(.188,1.,(k-b)/(a-b)):mix(.094,.188,clamp((k-e)/(b-e),0.,1.));}\n' +
-    'float line(float x,float at,float w){return clamp((.12-abs(x-at))/w+.5,0.,1.)*min(1.,.24/w);}\n' +
+const F = (v) => { const s = String(+v.toFixed(5)); return /[.e]/.test(s) ? s : s + '.0'; }, RGB = (h) => 'vec3(' + [1, 3, 5].map((i) => F(parseInt(h.slice(i, i + 2), 16) / 255)).join(',') + ')';
+// u_r: the layer's box in mock-up co-ordinates; u_v: the horizon's y, the camera's size
+const HEAD = 'precision highp float;varying vec2 v_uv;uniform vec4 u_r;uniform vec2 u_v;\n#define P (u_r.xy+v_uv*u_r.zw)\n#define C0 ' + F(C0) + '\n#define LW (' + F(136 / KY) + '*(p.y-u_v.x))\n' +
+    'vec4 over(vec4 d,vec3 c,float a){return vec4(d.rgb*(1.-a)+c*a,d.a*(1.-a)+a);}\n' +
+    'float box(float x,float a,float b,float w){return clamp((x-a)/w+.5,0.,1.)*clamp((b-x)/w+.5,0.,1.);}\n';      // w: one pixel in x's unit
+const RAMP = 'vec3 ramp(vec3 a,vec3 b,vec3 c,float t){return t<.6?mix(a,b,t/.6):mix(b,c,(t-.6)/.4);}\n' +
+    '#define WHITE(t) ramp(' + ['#8d929a', '#d4d8de', '#ffffff'].map(RGB).join(',') + ',t)\n#define YELLOW(t) ramp(' + ['#7a5600', '#ffc400', '#fff1b8'].map(RGB).join(',') + ',t)\n#define RED(t) ramp(' + ['#7a0010', '#ff2a2a', '#ffd0d0'].map(RGB).join(',') + ',t)\n' +
+    // a needle's glow: d across it, e along it past its ends (negative inside), both in pixels; as the mock-up's blur of 6, drawn twice
+    'float glow(float d,float e){float g=.266*exp(-d*d/18.7)/(1.+exp(.57*e));return 1.-(1.-g)*(1.-g);}\n';
+const TRACK = RGB('#474c55'), NOTCH = RGB('#0c0e12'), LINE = RGB('#e4e4e4');
+
+const ROAD = HEAD + 'uniform float u_d;uniform vec2 u_y;\n' +
     'float sum(float t){return floor(t/9.)*4.2+min(mod(t,9.),4.2);}\n' +
-    'void main(){vec2 p=P;float k=(p.y-' + F(HY) + ')/' + F(KY) + ';if(k<S(160.)||k>1.){gl_FragColor=vec4(0.);return;}\n' +
-    'float x=(p.x-' + F(CX) + ')/(' + F(KX) + '*k),w=1./(' + F(KX) + '*k),z=' + F(D) + '*(1./k-1.),wz=' + F(D / KY) + '/(k*k);\n' +
-    'float g=clamp((x+4.95)/w+.5,0.,1.)*(1.-clamp((x-1.65)/3.3,0.,1.))*fade(k,45.);\n' +
-    'float t=mod(u_d,9.)+z+16.8,dash=clamp((sum(t+wz*.5)-sum(t-wz*.5))/wz,0.,1.);\n' +
-    'float l=line(x,-4.95,w)*fade(k,30.)+dash*(line(x,-1.65,w)*fade(k,40.)+line(x,1.65,w)*fade(k,50.));\n' +
-    'vec3 c=vec3(.102,.141,.220)*g;float a=g;c=c*(1.-l)+vec3(.933,.957,.988)*l;a=a*(1.-l)+l;\n' +
-    // BMW's own speed stands at the bottom left: the road gives way
-    'float o=1.-clamp((p.y-196.)/34.,0.,1.)*(1.-clamp((p.x-226.)/40.,0.,1.));gl_FragColor=vec4(c,a)*o;}';
-const CAR = HEAD + CAM + 'uniform sampler2D u_s;uniform vec3 u_c;uniform vec4 u_a,u_g,u_k;uniform vec3 u_q;\n' +
+    'void main(){vec2 p=P;float h=p.y-u_v.x;if(p.y<u_y.x||p.y>u_y.y){gl_FragColor=vec4(0.);return;}\n' +
+    'float u=(p.y-u_y.x)/(u_y.y-u_y.x),f=u<.3?u/.3*.8:u<.9?.8+(u-.3)/3.:(1.-u)*10.,w=1./LW,l=(p.x-C0)*w;vec4 c=vec4(0.);\n' +
+    'c=over(c,' + RGB('#1f232a') + ',box(l,-1.5,1.5,w)*f);\n' +
+    // steering assist: a green glow without an edge under our lane's two lines
+    'float q=(abs(abs(l)-.5)/w)/(.15/w+.6)*2.3;c=over(c,' + RGB('#2fe07f') + ',q<2.3?max(0.,(exp(-q*q)-.005)*.92*min(1.,u/.3)*min(1.,(1.-u)*10.)):0.);\n' +
+    'float k=' + F(D * KY) + '*u_v.y,z=k/h-' + F(D) + ',wz=k/(h*h),t=mod(u_d,9.)+z+18.6,dash=clamp((sum(t+wz*.5)-sum(t-wz*.5))/wz,0.,1.)*step(z,132.);\n' +
+    'float x=abs(l);c=over(c,' + RGB('#eef4fc') + ',(box(x,1.472,1.528,w)+dash*box(x,.472,.528,w))*min(1.,.056/w+.35)*f);gl_FragColor=c;}';
+const CAR = HEAD + 'uniform sampler2D u_s;uniform vec3 u_c;uniform vec4 u_a,u_g,u_k;uniform vec3 u_q;\n' +
     'vec4 cell(vec2 q,float i,float s){float si=' + F(D) + '/((' + F(D) + '+u_a.z)*exp(u_a.w*i));vec2 t=q*(si/s*u_q.x)+u_k.zw;\n' +
     'if(t.x<1.||t.y<1.||t.x>u_k.x-1.||t.y>u_k.y-1.)return vec4(0.);float r=floor(i/u_g.z+.001);\n' +
     'vec4 c=texture2D(u_s,(u_g.xy+vec2(i-r*u_g.z,r)*u_k.xy+t)/u_q.yz);return vec4(c.rgb*c.a,c.a);}\n' +
-    'void main(){if(u_c.y<=0.){gl_FragColor=vec4(0.);return;}float s=S(u_c.x);vec2 q=P-vec2(GX(u_a.x+u_c.z,s),GY(s));q.x*=u_a.y;\n' +
+    'void main(){if(u_c.y<=0.){gl_FragColor=vec4(0.);return;}float s=u_v.y*' + F(D) + '/(' + F(D) + '+u_c.x);vec2 q=P-vec2(C0+(u_a.x+u_c.z)*' + F(KX) + '*s,u_v.x+' + F(KY) + '*s);q.x*=u_a.y;\n' +
     'float f=clamp(log((' + F(D) + '+u_c.x)/(' + F(D) + '+u_a.z))/u_a.w,0.,u_g.w-1.),i=floor(f),b=smoothstep(.3,.7,f-i);\n' +
     'vec4 c=cell(q,i,s);if(b>0.)c=mix(c,cell(q,min(i+1.,u_g.w-1.),s),b);gl_FragColor=c*u_c.y;}';
-const BRACKET = HEAD + CAM + 'uniform vec3 u_c,u_col;\n' +
-    'float box(vec2 p,vec2 a,vec2 b){vec2 e=clamp(min(p-a,b-p)+.5,0.,1.);return e.x*e.y;}\n' +
-    'void main(){float s=S(u_c.x),e=S(u_c.x+1.6);vec2 a=vec2(GX(u_c.z-.97,s),' + F(HY) + '+(' + F(KY) + '-1.65*' + F(KX) + ')*e),b=vec2(GX(u_c.z+.97,e),GY(s)),d=b-a;\n' +
-    'a-=vec2(d.x*.22,d.x*.12);b=a+vec2(d.x*1.44,d.y+d.x*.24);float n=(b.x-a.x)*.24;vec2 p=P,m=(a+b)*.5;vec2 q=m-abs(p-m);\n' +   // the four corners fold onto one
-    'float c=max(box(q,a,a+vec2(n,1.8)),box(q,a,a+vec2(1.8,n)))*u_c.y;gl_FragColor=vec4(u_col*c,c);}';
-const GX0 = 194.036 + 203.964 * 62 / 244 - 27, GSL = 203.964 / 244;   // the gauge's foot (y 214) and its lean, along the road's left edge
-const GAUGE = HEAD + 'uniform float u_f;\n' +
-    'vec4 over(vec4 d,vec3 c,float a){return vec4(d.rgb*(1.-a)+c*a,d.a*(1.-a)+a);}\n' +
-    'void main(){vec2 p=P;float t=(214.-p.y)/106.,o=p.x-(' + F(GX0) + '+(214.-p.y)*' + F(GSL) + ');\n' +
-    '#define IN(a,b) (clamp((o-(a))*.767+.5,0.,1.)*clamp(((b)-o)*.767+.5,0.,1.))\n' +
-    'float v=clamp((214.-p.y)+.5,0.,1.)*clamp(p.y-108.+.5,0.,1.),g=IN(0.,12.)*v;vec4 c=vec4(0.);\n' +
-    'c=over(c,mix(vec3(.063,.157,.227),vec3(.114,.290,.369),t),g);\n' +
-    'float h=abs(mod(p.y,3.4)-1.7);c=over(c,vec3(.310,.549,.627),g*.333*step(u_f,t)*clamp(1.-h,0.,1.));\n' +
-    'c=over(c,vec3(1.,.165,.165),IN(7.,11.)*v*clamp((t-.92857)*106.+.5,0.,1.));\n' +
-    'float k=t/max(u_f,.01);c=over(c,k<.6?mix(vec3(.043,.247,.561),vec3(.122,.525,1.),k/.6):mix(vec3(.122,.525,1.),vec3(.749,.941,1.),(k-.6)/.4),g*clamp((u_f-t)*106.+.5,0.,1.));\n' +
-    'vec3 e=t<u_f?vec3(1.):t<u_f+.04?mix(vec3(1.),vec3(.663,.737,.796),(t-u_f)/.04):mix(vec3(.663,.737,.796),vec3(.863,.902,.933),(t-u_f-.04)/max(.01,.96-u_f));c=over(c,e,IN(-2.5,.5)*v);\n' +
-    'vec2 n=vec2(' + F(GX0) + '+u_f*106.*' + F(GSL) + ',214.-u_f*106.);float r=length((p-n-vec2(6.,0.))/vec2(25.5,11.22));\n' +
-    'c=over(c,vec3(.247,.839,1.),r<.25?mix(.533,.333,r/.25):r<.55?mix(.333,.118,(r-.25)/.3):r<1.?mix(.118,0.,(r-.55)/.45):0.);\n' +
-    'float x=p.x-n.x;c=over(c,vec3(1.),clamp(x+5.5,0.,1.)*clamp(1.-(x-9.6)/10.4,0.,1.)*step(x,15.)*clamp(2.-abs(p.y-n.y),0.,1.));\n' +
-    'c=over(c,vec3(.863,.902,.933),IN(-2.,12.)*.64*clamp(1.-abs(p.y-107.7),0.,1.));gl_FragColor=c;}';
-const PIC = HEAD + 'uniform sampler2D u_s;uniform vec4 u_uv;void main(){vec4 c=texture2D(u_s,u_uv.xy+v_uv*u_uv.zw);gl_FragColor=vec4(c.rgb*c.a,c.a);}';
+// The gauge beside the road's right line. u_e: y from, to, where recuperation begins (0: the rev gauge, filled upwards). u_f: the needle's y, how far recuperation's cell is filled
+const GAUGE = HEAD + RAMP + 'uniform vec3 u_e;uniform vec2 u_f;\n' +
+    'void main(){vec2 p=P;float w=1./LW,l=(p.x-C0)*w,b=box(l,1.7,1.985,w),e=box(l,2.015,2.085,w),v=box(p.y,u_e.x,u_e.y,1.),eco=step(1.,u_e.z),H=u_e.y-u_e.x;vec4 c=vec4(0.);\n' +
+    'float gap=eco*box(p.y,u_e.z-1.,u_e.z+1.,1.);c=over(c,' + TRACK + ',b*v*(1.-gap));\n' +
+    'float n=7.5*(u_e.y-u_f.x)/H,t=eco>.5?(p.y-u_e.x)/max(1.,u_f.x-u_e.x):(u_e.y-p.y)/max(1.,u_e.y-u_f.x),on=u_f.y>0.?0.:eco>.5?box(p.y,u_e.x,u_f.x,1.):box(p.y,u_f.x,u_e.y,1.);t=clamp(t,0.,1.);\n' +
+    'c=over(c,eco>.5||n<4.?WHITE(t):n<6.5?YELLOW(t):RED(t),b*on);\n' +
+    'float r=u_e.z+1.+(u_e.y-u_e.z-1.)*u_f.y;if(u_f.y>0.)c=over(c,mix(' + RGB('#0084a8') + ',' + RGB('#00c9ff') + ',clamp((p.y-u_e.z)/max(1.,r-u_e.z),0.,1.)),b*box(p.y,u_e.z+1.,r,1.));\n' +
+    'float s=eco>.5?H/5.:H/7.5,y=eco>.5?p.y-u_e.x:u_e.y-p.y,i=floor(y/s+.5);if(i>.5&&i<(eco>.5?3.5:7.5))c=over(c,' + NOTCH + ',b*clamp(1.25-abs(y-i*s),0.,1.));\n' +
+    'c=over(c,eco>.5&&p.y>u_e.z?' + RGB('#00c9ff') + ':' + LINE + ',e*v*(1.-gap));\n' +
+    'if(u_f.y<=0.){float L=' + F(136 / KY) + '*(u_f.x-u_v.x),x0=C0+1.7*L-3.,x1=C0+2.085*L+5.,d=p.y-u_f.x;\n' +
+    'c=over(c,eco>.5||n<4.?vec3(1.):n<6.5?' + RGB('#ffc400') + ':' + RGB('#ff2020') + ',glow(d,max(x0-p.x,p.x-x1)));c=over(c,vec3(1.),box(p.x,x0,x1,1.)*box(d,-1.,1.,1.));}gl_FragColor=c;}';
+// A bar across the road's plane. u_b: y, height, x from and to at that y. u_l: the white line's gap and height, a tick's width, half the needle's. u_f: value 0..1, 1 = red
+const BAND = HEAD + RAMP + 'uniform vec4 u_b,u_l;uniform vec2 u_f;\n' +
+    'void main(){vec2 p=P;float k=(u_b.x-u_v.x)/(p.y-u_v.x),W=u_b.w-u_b.z,f=(C0+(p.x-C0)*k-u_b.z)/W,w=k/W,b=box(f,0.,1.,w),v=box(p.y,u_b.x,u_b.x+u_b.y,1.);vec4 c=vec4(0.);\n' +
+    'c=over(c,' + TRACK + ',b*v);float t=clamp((p.x-u_b.z)/max(1.,W*u_f.x),0.,1.);c=over(c,u_f.y>.5?RED(t):WHITE(t),v*box(f,0.,u_f.x,w));\n' +
+    'float i=floor(f*4.+.5),m=length(vec2(1.,(p.x-C0)/(p.y-u_v.x)));if(i>.5&&i<3.5)c=over(c,' + NOTCH + ',v*clamp((u_l.z*.5+.5)-abs(f-i*.25)/w/m,0.,1.));\n' +
+    'float y=u_b.x+u_b.y+u_l.x;c=over(c,' + LINE + ',b*box(p.y,y,y+u_l.y,1.));\n' +
+    'float d=abs(f-u_f.x)/w/m,e=max(u_b.x-2.5-p.y,p.y-u_b.x-u_b.y-2.5)*m;c=over(c,u_f.y>.5?' + RGB('#ff2020') + ':vec3(1.),glow(d,e));\n' +
+    'c=over(c,vec3(1.),clamp(u_l.w+.5-d,0.,1.)*box(p.y,u_b.x-2.5,u_b.x+u_b.y+2.5,1.));gl_FragColor=c;}';
+// The navigation's gauge, as on a wall beside the road: uprights upright, the rest towards the vanishing point
+const WALL = HEAD + RAMP + 'uniform float u_f;\n' +
+    'void main(){vec2 p=P;float q=(p.x-91.)/(C0-91.),y=(p.y-u_v.x*q)/(1.-q),n=88.-76.*u_f,b=box(p.x,91.,100.,1.),v=box(y,12.,88.,1.);vec4 c=vec4(0.);\n' +
+    'c=over(c,' + TRACK + ',b*v);c=over(c,WHITE(clamp((88.-y)/max(1.,88.-n),0.,1.)),b*box(y,n,88.,1.));float i=floor((88.-y)/19.+.5);if(i>.5&&i<3.5)c=over(c,' + NOTCH + ',b*clamp(1.25-abs(88.-y-i*19.),0.,1.));\n' +
+    'c=over(c,' + LINE + ',box(p.x,101.5,104.,1.)*v);c=over(c,vec3(1.),glow(y-n,max(88.5-p.x,p.x-106.)));c=over(c,vec3(1.),box(p.x,88.5,106.,1.)*box(y,n-1.,n+1.,1.));gl_FragColor=c;}';
+const PIC = HEAD + 'uniform sampler2D u_s;uniform vec4 u_uv;uniform vec3 u_t;void main(){vec4 c=texture2D(u_s,u_uv.xy+v_uv*u_uv.zw);gl_FragColor=vec4(c.rgb*u_t*c.a,c.a);}';
 // The cadence bars (test only): 12 cells, one a 60th of a second. Upper: the renderer's own clock. Lower: the method shown.
 const BARS = HEAD + 'uniform highp float u_time;uniform float u_n;void main(){vec2 p=v_uv*u_r.zw;float i=floor(p.x/8.),up=step(p.y,10.),n=floor(mod(up>.5?u_time*60.:u_n,12.));\n' +
     'float in_=step(1.,mod(p.x,8.))*step(mod(p.y,12.),10.);vec3 c=abs(i-n)<.5?(up>.5?vec3(1.):vec3(.24,.84,1.)):vec3(.16,.20,.26);gl_FragColor=vec4(c*in_,in_);}';
 
 /* ------------------------------------------------------------------ the layers */
-/** cr: cluster-render's client (or the preview's stand-in). A: cars.json, look.json. load(name): an asset's data. text: { Font, Text, bytes }. */
+/** cr: cluster-render's client (or the preview's stand-in). A: { cars, look } (cars.json, look.json). load(name): an asset's data. text: { Font, Text, bytes }. */
 function build(cr, A, load, text, log) {
-    const T = 'hud', cars = A.cars, look = A.look;
-    let page = 'off', live = 'off', t0 = 0, timer = null, slow = null, moving = false, anims = [];
+    const T = 'hud', cars = A.cars, look = A.look, AT = look.at;
+    let page = 'off', live = 'off', mode = '', t0 = 0, timer = null, slow = null, moving = false, anims = [];
     const asset = (name, format, w, h, sampling) => { const r = cr.asset({ target: T, format: format, w: w, h: h, sampling: sampling }); cr.pixels(r, null, load(name)); return r; };
     const layer = (fs, x, y, w, h, z, extra) => {
         const r = cr.effect(Object.assign({ target: T, klass: 'content', z: z, x: OX + x, y: OY + y, w: w, h: h, fs: fs, blend: 'premultiplied', visible: false }, extra || {}));
-        cr.uniform(r, 'u_r', [x, y, w, h]); return r;
+        cr.uniform(r, 'u_r', [x, y, w, h]); cr.uniform(r, 'u_v', [38, 0.76]); return r;
     };
     const sheet = asset('cars', 'etc2rgba', cars.sheet.w, cars.sheet.h, 'bilinear'), bits = asset('look', 'rgba8', look.w, look.h, 'nearest');
-    const V = [], M = [];   // V: every layer of the view; M: what moves: { ref, name, v(t) }
-    const add = (r) => { V.push(r); return r; };
+    const L = [], M = [], S = {};   // L: every layer { ref, in: 'c' | 's' | 'cs', on }; M: what moves { ref, in, name, v(t) }; S: signs that change their picture
+    const add = (modes, r) => { const l = { ref: r, in: modes, on: true }; L.push(l); return l; };
+    const move = (modes, l, name, v, more) => M.push(Object.assign({ ref: l.ref, in: modes, name: name, v: v }, more || {}));
+    const cam = (m) => look.cams[m], unit = (b) => [b.x / look.w, b.y / look.h, b.w / look.w, b.h / look.h];
+    /** A still picture, or a sign with several (key: '' = its own name): swap(key) changes it, '' hides it. */
+    function picture(modes, names, z) {
+        const keys = Object.keys(names), b = AT[names[keys[0]]], l = add(modes, layer(PIC, b.to[0], b.to[1], b.w, b.h, z)); let now = null;
+        cr.uniform(l.ref, 'u_t', [1, 1, 1]); cr.bind(l.ref, 'u_s', bits);
+        l.swap = (k) => { if (k === now) return; now = k; l.on = !!names[k]; if (l.on) cr.uniform(l.ref, 'u_uv', unit(AT[names[k]])); if (mode) show(l); };
+        l.swap(keys[0]); return l;
+    }
+    const show = (l) => cr.set(l.ref, { visible: !!mode && l.in.indexOf(mode) >= 0 && l.on });
 
-    const road = add(layer(ROAD, 194, 48, 368, 228, 0)); M.push({ ref: road, name: 'u_d', v: (t) => [t * SPEED], keys: [[0, 0], [LOOP, LOOP / 1000 * SPEED]] });
-    const gauge = add(layer(GAUGE, 205, 96, 135, 126, 1)); M.push({ ref: gauge, name: 'u_f', v: (t) => [drive(t).rpm] });
-    const picture = (name, z) => { const b = look.at[name], r = add(layer(PIC, b.to[0], b.to[1], b.w, b.h, z)); cr.uniform(r, 'u_uv', [b.x / look.w, b.y / look.h, b.w / look.w, b.h / look.h]); cr.bind(r, 'u_s', bits); return r; };
-    ['nums', 'nav', 'lanes', 'gear'].forEach((n) => picture(n, 1));
+    const road = add('cs', layer(ROAD, 180, 30, 312, 188, 0)); move('cs', road, 'u_d', (t) => [t * SPEED], { keys: [[0, 0], [LOOP, LOOP / 1000 * SPEED]] });
+    picture('c', { k: 'c' }, 1); picture('s', { k: 's' }, 1);
     const car = (set, key, flip, x, y, w, h, z) => {
-        const c = cars[set], r = add(layer(CAR, x, y, w, h, z));
+        const c = cars[set], l = add('cs', layer(CAR, x, y, w, h, z)), r = l.ref;
         cr.uniform(r, 'u_a', [flip ? -c.X : c.X, flip ? -1 : 1, c.z0, Math.log(c.r)]); cr.uniform(r, 'u_g', [c.x, c.y, c.cols, c.n]);
-        cr.uniform(r, 'u_k', [c.w, c.h, c.ax, c.ay]); cr.uniform(r, 'u_q', [c.q, cars.sheet.w, cars.sheet.h]); cr.bind(r, 'u_s', sheet);
-        M.push({ ref: r, name: 'u_c', v: (t) => drive(t)[key] }); return r;
+        cr.uniform(r, 'u_k', [c.w, c.h, c.ax, c.ay]); cr.uniform(r, 'u_q', [c.q, cars.sheet.w, cars.sheet.h]); cr.bind(r, 'u_s', sheet); move('cs', l, 'u_c', (t) => drive(t)[key]);
     };
-    car('truck', 'truck', true, 220, 40, 160, 240, 2); car('side', 'left', true, 220, 50, 160, 230, 3);
-    car('side', 'right', false, 416, 50, 146, 230, 3); car('lead', 'lead', false, 346, 50, 104, 130, 4);
-    const br = add(layer(BRACKET, 336, 50, 124, 136, 5)); cr.uniform(br, 'u_col', [0.247, 0.839, 1]); M.push({ ref: br, name: 'u_c', v: (t) => drive(t).lead });
-    const o = cars.own, own = add(layer(PIC, o.at[0], o.at[1], o.at[2], o.at[3], 6)); cr.uniform(own, 'u_uv', [o.x / cars.sheet.w, o.y / cars.sheet.h, o.w / cars.sheet.w, o.h / cars.sheet.h]); cr.bind(own, 'u_s', sheet);
-    const bars = add(layer(BARS, 10, 150, 96, 22, 7, { time: true })); M.push({ ref: bars, name: 'u_n', v: (t) => [t * 60 % 12], keys: [[0, 0], [200, 12]], own: 200 });
-    const tag = { a: picture('a', 7), b: picture('b', 7) };
+    car('truck', 'truck', true, 200, 24, 140, 192, 2); car('side', 'left', true, 190, 24, 150, 192, 3); car('side', 'right', false, 332, 24, 150, 192, 3); car('lead', 'lead', false, 296, 24, 80, 120, 4);
+    picture('c', { k: 'own_c' }, 6); picture('s', { k: 'own_s' }, 6);
+
+    const ecoY = (v) => 82 + 134 * Math.min(v, 59) / 75, rpmY = (n) => 205 - 141 * n / 7.5;
+    const gauge = add('cs', layer(GAUGE, 350, 50, 212, 172, 2)); move('c', gauge, 'u_f', (t) => { const d = drive(t); return [ecoY(d.eco), d.regen]; }); move('s', gauge, 'u_f', (t) => [rpmY(drive(t).rpm), 0]);
+    const wall = add('cs', layer(WALL, 78, 2, 40, 94, 2)); move('cs', wall, 'u_f', (t) => [drive(t).nav]);
+    const band = (modes, x, y, w, h, b, l, v) => { const r = add(modes, layer(BAND, x, y, w, h, 2)); cr.uniform(r.ref, 'u_b', b); cr.uniform(r.ref, 'u_l', l); move(modes, r, 'u_f', v); };
+    band('cs', 36, 110, 202, 32, [122, 7.5, 82, 222], [1, 2, 1.3, 1], (t) => { const d = drive(t); return [d.cam, d.over]; });
+    band('s', 256, 180, 236, 40, [192, 14, 287, 459], [1.5, 3, 1.4, 1.1], (t) => [drive(t).tq / 60, 0]);
+    const k2 = (x) => C0 + (x - C0) * (234 - cam('s').V) / (192 - cam('s').V); band('s', 244, 222, 274, 40, [234, 14, k2(287), k2(459)], [1.5, 3, 1.7, 1.1], (t) => [drive(t).ps / 400, 0]);
+
+    S.light = picture('c', { r: 'light_r', rl: 'light_rl', a: 'light_a', g: 'light_g', gl: 'light_gl' }, 2); S.cam = picture('cs', { 0: 'cam_0', 1: 'cam_1' }, 2); S.sign = picture('cs', { 0: 'sign_0', 1: 'sign_1' }, 2); S.bat = picture('c', { 0: 'bat_0', 1: 'bat_1' }, 2);
+    S.um = picture('cs', { k: 'um' }, 2); S.ucam = picture('cs', { 0: 'ucam_0', 1: 'ucam_1' }, 2);
+    S.rev = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => picture('s', { 0: 'n0_' + n, 1: 'n1_' + n }, 3));
+    const bars = add('cs', layer(BARS, 12, 166, 96, 22, 7, { time: true })); move('cs', bars, 'u_n', (t) => [t * 60 % 12], { keys: [[0, 0], [200, 12]] });
+    S.tag = picture('cs', { a: 'a', b: 'b' }, 7);
 
     // the letters that change
-    const texts = {}, said = {};
+    const texts = {}, said = {}, fonts = {}, white = [0.957, 0.969, 0.984, 1], red = [1, 0.42, 0.42, 1];
     if (text) {
-        const refs = {};
-        Object.keys(look.fonts).forEach((k) => {
-            const f = look.fonts[k], font = text.Font.fromGlyphs(f.line, f.glyphs.map((g) => Object.assign({}, g, { pixels: text.bytes(g.px) })));
-            refs[k] = { font: font, ref: font.asset(cr, T), f: f };
-        });
-        const say = (k, font, x, base, w, align, color) => { const q = refs[font]; texts[k] = new text.Text(cr, q.font, q.ref, { target: T, klass: 'content', z: 8, x: OX + x, y: OY + base - q.f.ascent, w: w, h: q.f.line, size: q.f.line, align: align, color: color, visible: false }); };
-        say('gap', 'gap', 452, 74, 100, 'right', [0.957, 0.969, 0.984, 1]); say('rel', 'rel', 452, 94, 100, 'right', [0.247, 0.839, 1, 1]); say('turn', 'turn', 70, 36, 130, 'left', [0.957, 0.969, 0.984, 1]);
-    } else log('no text layers: the distances are not drawn');
-    const put = (k, s) => { if (texts[k] && said[k] !== s) { said[k] = s; texts[k].set(s); } };
+        Object.keys(look.fonts).forEach((k) => { const f = look.fonts[k], font = text.Font.fromGlyphs(f.line, f.glyphs.map((g) => Object.assign({}, g, { pixels: text.bytes(g.px) }))); fonts[k] = { font: font, ref: font.asset(cr, T), f: f }; });
+        const say = (k, modes, font, x, base, w, align) => { const q = fonts[font], o = new text.Text(cr, q.font, q.ref, { target: T, klass: 'content', z: 8, x: OX + x, y: OY + base - q.f.ascent, w: w, h: q.f.line, size: q.f.line, align: align, color: white, visible: false }); texts[k] = o; add(modes, o.ref); };
+        say('nav', 'cs', 'nav', 113, 88, 110, 'left'); say('cam', 'cs', 'cam', 54, 117, 80, 'left'); say('eco', 'c', 'eco', 462, 40, 90, 'right'); say('gear', 's', 'gear', 452, 46, 100, 'right');
+    } else log('no text layers: the numbers are not drawn');
+    const put = (k, s) => { if (texts[k] && said[k] !== s) { said[k] = s; texts[k].set(s); return true; } return false; };
+    const wide = (font, s) => { const g = look.fonts[font].glyphs; let w = 0; for (let i = 0; i < s.length; i++) w += g.filter((q) => q.code === s.charCodeAt(i))[0].advance; return w; };
 
     // the edge test and what stays while the car moves
     const grid = cr.effect({ target: T, klass: 'content', z: 0, x: 0, y: 0, w: 800, h: 480, fs: PIC, blend: 'premultiplied', visible: false });
-    cr.uniform(grid, 'u_r', [0, 0, 800, 480]); cr.uniform(grid, 'u_uv', [0, 0, 1, 1]); let gridSheet = 0;
-    const note = picture('moving', 7); V.pop();
+    cr.uniform(grid, 'u_r', [0, 0, 800, 480]); cr.uniform(grid, 'u_uv', [0, 0, 1, 1]); cr.uniform(grid, 'u_t', [1, 1, 1]); let gridSheet = 0;
+    const nb = AT.moving, note = layer(PIC, nb.to[0], nb.to[1], nb.w, nb.h, 7); cr.uniform(note, 'u_t', [1, 1, 1]); cr.uniform(note, 'u_uv', unit(nb)); cr.bind(note, 'u_s', bits);
 
-    const now = () => ((Date.now() - t0) % LOOP) / 1000;
-    const send = () => { const t = now(), s = cr.sock; if (s && s.cork) s.cork(); M.forEach((m) => cr.uniform(m.ref, m.name, m.v(t).map((v) => +v.toFixed(4)))); if (s && s.uncork) s.uncork(); };
-    const words = () => { const d = drive(now()), r = Math.round(d.rel); put('gap', Math.round(d.gap) + ' m'); put('rel', (r > 0 ? '+' : '') + r + ' km/h'); put('turn', d.turn + ' m'); };
+    const now = () => ((Date.now() - t0) % LOOP) / 1000, mine = () => M.filter((m) => m.in.indexOf(mode) >= 0);
+    const send = () => { const t = now(), s = cr.sock; if (s && s.cork) s.cork(); mine().forEach((m) => cr.uniform(m.ref, m.name, m.v(t).map((v) => +v.toFixed(4)))); if (s && s.uncork) s.uncork(); };
+    let camRed = -1;
+    function words() {      // what changes now and then: five times a second, and only what is new
+        const d = drive(now()), nav = String(Math.max(10, Math.round(d.nav * 50) * 10)), far = String(Math.max(10, Math.round(d.cam * 60) * 10));
+        if (put('nav', nav)) cr.set(S.um.ref, { x: OX + 113 + wide('nav', nav) + 5, y: OY + 88 - 18 });
+        if (put('cam', far)) cr.set(S.ucam.ref, { x: OX + 54 + wide('cam', far) + 3, y: OY + 117 - 12 });
+        if (camRed !== d.over) { camRed = d.over; if (texts.cam) texts.cam.color(d.over ? red : white); }
+        S.cam.swap(String(d.over)); S.ucam.swap(String(d.over)); S.sign.swap(String(d.over));
+        if (mode === 'c') { put('eco', d.regen > 0 ? '\u2014' : d.eco.toFixed(1)); S.bat.swap(d.regen > 0 ? '1' : '0'); S.light.swap(d.light); return; }
+        put('gear', d.gear); const tint = d.rpm >= 6.5 ? [1, 0.42, 0.42] : d.rpm >= 4 ? [1, 0.847, 0.302] : [1, 1, 1], near = Math.round(d.rpm), key = near + ':' + tint[2];
+        if (S.near !== key) { S.near = key; S.rev.forEach((l, n) => { l.swap(n === near ? '1' : '0'); cr.uniform(l.ref, 'u_t', n === near ? tint : [1, 1, 1]); }); }
+    }
     function halt() {
         clearInterval(timer); clearInterval(slow); timer = slow = null;
         anims.forEach((a) => cr.stop(a[0], a[1])); anims = [];
     }
-    function start() {
+    function start(how) {
         t0 = Date.now(); send(); words(); slow = setInterval(words, 200);
-        if (live === 'b') { timer = setInterval(send, TICK); return; }
-        M.forEach((m) => {
+        if (how === 'b') { timer = setInterval(send, TICK); return; }
+        mine().forEach((m) => {
             let keys = m.keys;
             if (!keys) { keys = []; for (let t = 0; t <= LOOP; t += STEP) keys.push([t].concat(m.v(Math.min(t, LOOP - 1) / 1000).map((v) => +v.toFixed(4)))); }
             const n = cr.animate(m.ref, { property: 'uniform', name: m.name, keys: keys.map((k) => k[0] + ':' + k.slice(1).join(',')).join(' '), loop: true, interp: 'linear' });
             if (n) anims.push([m.ref, n]); else log('animation refused: ' + m.name);
         });
     }
+    function setMode(m) {
+        mode = m; if (!m) { L.forEach(show); return; }
+        const c = cam(m); L.forEach((l) => { if (l.in.indexOf(m) >= 0) cr.uniform(l.ref, 'u_v', [c.V, c.F]); }); cr.uniform(road.ref, 'u_y', [c.top, c.bot]); cr.uniform(gauge.ref, 'u_e', m === 'c' ? [82, 216, 82 + 134 * 0.8] : [64, 205, 0]);
+        L.forEach(show);
+    }
     function apply() {
         // made-up cars never show while the car moves: only a small note stays (enough to see whether BMW's ACC display goes)
         const want = page === 'off' ? 'off' : moving ? 'moving' : page;
         if (want === live) return;
-        halt(); live = want; const view = live === 'a' || live === 'b';
+        halt(); live = want; const view = /^[cs][ab]$/.test(live);
         if (live === 'grid' && !gridSheet) { gridSheet = asset('grid', 'etc2rgba', 800, 480, 'nearest'); cr.bind(grid, 'u_s', gridSheet); }
-        V.forEach((r) => cr.set(r, { visible: view })); Object.keys(texts).forEach((k) => cr.set(texts[k].ref, { visible: view }));
-        cr.set(tag.a, { visible: live === 'a' }); cr.set(tag.b, { visible: live === 'b' });
         cr.set(grid, { visible: live === 'grid' }); cr.set(note, { visible: live === 'moving' });
-        if (view) start();
+        setMode(view ? live[0] : ''); if (view) { S.tag.swap(live[1]); start(live[1]); }
         log('page ' + live);
     }
-    return { show: (p) => { page = p; apply(); }, moving: (m) => { if (moving !== m) { moving = m; apply(); } }, live: () => live, seek: (ms) => { t0 = Date.now() - ms; }, close: halt };
+    return { show: (p) => { page = p; apply(); }, moving: (m) => { if (moving !== m) { moving = m; apply(); } }, live: () => live, seek: (ms) => { t0 = Date.now() - ms; if (timer) { send(); } words(); }, close: halt, layers: () => L.length + 2 };
 }
-const api = { build: build, drive: drive, PAGES: ['off', 'grid', 'a', 'b'], LOOP: LOOP };
+const api = { build: build, drive: drive, PAGES: ['off', 'grid', 'ca', 'cb', 'sa', 'sb'], MODES: MODES, LOOP: LOOP };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KerHud = api;
 })(typeof window !== 'undefined' ? window : this);

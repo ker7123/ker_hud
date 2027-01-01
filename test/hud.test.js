@@ -1,0 +1,86 @@
+// Runs the real service (native/ker-hud) and the app's control code against a stand-in cluster-render and a stand-in car.
+//   KER_HUD_CR=<idrive-apps>/native/cluster-render/js node test/hud.test.js        (the car has Node 8.16.2: npx node@8.16.2 ...)
+'use strict';
+const assert = require('assert'), net = require('net'), fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process');
+const ROOT = path.join(__dirname, '..'), HUD = path.join(ROOT, 'native', 'ker-hud'), APP = path.join(ROOT, 'app', 'ker_hud_toggle'), json = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ker-hud-')), sock = (n) => (process.platform === 'win32' ? '\\\\.\\pipe\\' + path.basename(TMP) + '-' + n : path.join(TMP, n));
+const wait = (ms) => new Promise((f) => setTimeout(f, ms));
+async function until(what, fn, ms) { const end = Date.now() + (ms || 5000); for (;;) { if (fn()) return; if (Date.now() > end) throw new Error('waited in vain: ' + what); await wait(20); } }
+
+/* ---- what has to agree before anything runs */
+function files() {
+    const c = json(path.join(HUD, 'component.json')), repo = json(path.join(ROOT, 'mgu-repo.json')), app = json(path.join(APP, 'mgu-app.json')), tree = path.join(APP, app.tree), of = (id) => repo.components.filter((x) => x.id === id)[0];
+    const v = /VERSION = '([^']+)'/.exec(fs.readFileSync(path.join(HUD, 'hud.js'), 'utf8'))[1];
+    assert.strictEqual(c.version, v); assert.strictEqual(of('ker-hud').version, v); assert.deepStrictEqual(of('ker-hud').requires, c.requires); assert(fs.readFileSync(path.join(HUD, 'ker-hud.service'), 'utf8').indexOf('ker-hud ' + v + ':') > 0);
+    c.files.forEach((f) => assert(fs.existsSync(path.join(HUD, f.path)), f.path)); fs.readdirSync(HUD).filter((n) => !/^(component\.json|ker-hud\.service)$/.test(n)).forEach((n) => assert(c.files.some((f) => f.path === n), n + ' is not in component.json'));
+    assert.strictEqual(of('ker_hud_toggle').version, app.version); assert.strictEqual(json(path.join(tree, 'package.json')).version, app.version); assert.strictEqual(json(path.join(tree, 'rhmiData', 'application.json')).application.version, app.version);
+    // every button and line the app's code names is in the page, and every page it asks for is one the service has
+    const src = fs.readFileSync(path.join(APP, 'src', 'app.js'), 'utf8'), ui = json(path.join(tree, 'rhmiData', 'uiDescriptions', 'ID7', 'uiDescription.json')).containers['1'], names = Object.keys(ui.components).map((k) => ui.components[k].name), xml = fs.readFileSync(path.join(tree, 'rhmiData', 'uiDescriptions', 'ID7', 'application.xml'), 'utf8');
+    const buttons = JSON.parse(/BUTTONS = (\{[^}]+\})/.exec(src)[1].replace(/(\w+): '(\w+)'/g, '"$1": "$2"')); Object.keys(buttons).forEach((b) => { assert(names.indexOf(b) >= 0, b); assert(require(path.join(HUD, 'view.js')).PAGES.indexOf(buttons[b]) >= 0, buttons[b]); });
+    assert(src.indexOf("'" + ui.name + "'") > 0); Object.keys(ui.components).forEach((id) => assert(xml.indexOf('id="' + id + '"') > 0, 'component ' + id + ' in application.xml'));
+}
+
+/* ---- cluster-render's stand-in: PROTOCOL.md framing, and its limits */
+const R = { layers: new Map(), assets: new Map(), fonts: 0, binds: {}, anims: new Map(), bad: [], bytes: 0, msgs: 0, conns: [], uniforms: 0 };
+function op(m) {
+    const l = R.layers.get(m.ref);
+    if (m.op === 'asset') { if (m.target !== 'hud') R.bad.push('asset on ' + m.target); R.assets.set(m.ref, m); if (R.assets.size > 16) R.bad.push('over 16 assets'); if (/etc2/.test(m.format) && (m.w % 4 || m.h % 4)) R.bad.push('etc2 size ' + m.w + 'x' + m.h); }
+    else if (m.op === 'layer') { if (m.target !== 'hud') R.bad.push('layer on ' + m.target); if (m.x < 0 || m.y < 0 || m.x + m.w > 800 || m.y + m.h > 480) R.bad.push('layer outside the HUD: ' + [m.x, m.y, m.w, m.h]); m.has = m.kind === 'text' ? ['u_color'] : (m.fs.match(/uniform\s+(?:highp\s+)?\w+\s+[\w,]+/g) || []).join(',').replace(/uniform\s+(highp\s+)?\w+\s+/g, '').split(','); R.layers.set(m.ref, m); if (R.layers.size > 64) R.bad.push('over 64 layers'); }
+    else if (m.op === 'set') { if (!l) R.bad.push('set of ' + m.ref); else Object.assign(l, m, { op: 'layer' }); }
+    else if (m.op === 'uniform') { R.uniforms++; if (!l || l.has.indexOf(m.name) < 0) R.bad.push('uniform ' + m.name); if (JSON.stringify(m).indexOf('null') > 0) R.bad.push('uniform ' + m.name + ' without a number'); }
+    else if (m.op === 'bind') { if (!l || l.has.indexOf(m.sampler) < 0 || !R.assets.has(m.asset)) R.bad.push('bind ' + m.sampler); }
+    else if (m.op === 'animate') { if (!l || l.has.indexOf(m.name) < 0) R.bad.push('animate ' + m.name); const k = m.keys.split(' '); if (k.length > 256) R.bad.push(k.length + ' keys'); if (/NaN|undefined|null/.test(m.keys)) R.bad.push('keys of ' + m.name); let t = -1; k.forEach((x) => { if (+x.split(':')[0] <= t) R.bad.push('keys not ascending'); t = +x.split(':')[0]; }); R.anims.set(m.ref + ':' + m.anim, m); }
+    else if (m.op === 'stop') R.anims.delete(m.ref + ':' + m.anim);
+}
+function pixels(b) { const a = R.assets.get(b.readUInt32LE(0)), n = b.length - 14 - b.readUInt16LE(12) * 8; if (!a) return; const want = a.format === 'etc2rgba' ? a.w * a.h : a.format === 'r8' ? a.w * a.h : a.w * a.h * 4; if (n !== want) R.bad.push('asset ' + a.w + 'x' + a.h + ' ' + a.format + ': ' + n + ' bytes, wants ' + want); a.got = n; }
+const server = net.createServer((c) => {
+    R.conns.push(c); R.layers.clear(); R.assets.clear(); R.anims.clear(); let b = Buffer.alloc(0);
+    const say = (o) => { const j = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(5); h.writeUInt32LE(j.length + 1, 0); h[4] = 0x4A; c.write(Buffer.concat([h, j])); };
+    c.on('error', () => {}); c.on('data', (d) => {
+        b = Buffer.concat([b, d]); R.bytes += d.length;
+        while (b.length >= 5) { const n = b.readUInt32LE(0); if (b.length < 4 + n) break; const type = b[4], body = b.slice(5, 4 + n); b = b.slice(4 + n); R.msgs++;
+            if (type === 0x46) pixels(body); else if (type === 0x4A) { const m = JSON.parse(body.toString()); if (m.op === 'hello') { say({ ev: 'hello', proto: 1, backend: 'id7', targets: 'map:1088x480,panel:1920x720,hud:800x480', text: 1, cutout: 1, render_state: 1, curves: 1, values: 1 }); say({ ev: 'target', target: 'hud', state: 'shown' }); } else op(m); } }
+    });
+});
+const shown = () => Array.from(R.layers.values()).filter((l) => l.visible === undefined || +l.visible === 1);
+
+/* ---- the car: what it says now lies in a file the stand-in someip module reads */
+const CAR = path.join(TMP, 'car.json'), car = (o) => fs.writeFileSync(CAR, JSON.stringify(o));
+function makeCar() {
+    car({}); fs.writeFileSync(path.join(TMP, 'catalog.json'), JSON.stringify({ interfaces: { 'de.bmw.chassis.SpeedAcceleration': { serviceId: 1, instances: { 1: {} }, fields: { vehicleSpeed: { notifier: 1 } } }, 'de.bmw.powertrain.Powertrain': { serviceId: 2, instances: { 1: {} }, fields: { dataDisplayGearboxSecure: { notifier: 1 } } } } }));
+    fs.writeFileSync(path.join(TMP, 'someip.js'), "const fs=require('fs');const read=()=>{try{return JSON.parse(fs.readFileSync(" + JSON.stringify(CAR) + ",'utf8'))}catch(e){return {}}};exports.buildProxy=()=>Promise.resolve({init:()=>Promise.resolve(),subscribe:(o)=>{setInterval(()=>{const c=read();if(o.name==='vehicleSpeed'&&c.kmh!==undefined)o.onReceive({aliveSpeedVehicle:1,speedVehicleCentreOfGravity:Math.round(c.kmh*64)});if(o.name==='dataDisplayGearboxSecure'&&c.gear)o.onReceive({dummy4:c.gear})},100);return Promise.resolve()},subscribeToAvailability:()=>null});");
+}
+function service(more) { const p = spawn(process.execPath, [path.join(HUD, 'hud.js')], { env: Object.assign({}, process.env, { KER_HUD_STATE: path.join(TMP, 'state'), KER_HUD_SOCKET: sock('cr'), KER_HUD_CTL: sock('ctl'), KER_HUD_SOMEIP: path.join(TMP, 'someip.js'), KER_HUD_CATALOG: path.join(TMP, 'catalog.json') }, more || {}), stdio: 'inherit' }); return p; }
+const logText = () => fs.readFileSync(path.join(TMP, 'state', 'log', 'hud.log'), 'utf8');
+
+(async () => {
+    const done = (s) => console.log('ok  ' + s), kids = [];
+    try {
+        files(); done('versions, file lists, buttons and pages agree');
+        makeCar(); await new Promise((f) => server.listen(sock('cr'), f)); let p = service(); kids.push(p);
+        const { HudControl } = require(path.join(APP, 'src', 'control.js')), app = new HudControl({ ctlPath: sock('ctl'), retryMs: 200 }); app.open();
+        await until('the app to connect', () => app.connected() && app.status.renderer === 'ready', 10000);
+        assert.strictEqual(app.status.page, 'off'); assert.strictEqual(R.layers.size, 0); assert.strictEqual(app.stateText(), 'HUD 시험: 꺼짐'); done('starts switched off, nothing sent to the display');
+
+        app.ask('ca'); await until('page ca', () => app.status.page === 'ca'); await wait(400);
+        assert.strictEqual(app.status.parked, 'unknown'); assert.strictEqual(shown().length, 1); assert.strictEqual(R.anims.size, 0); assert(/숨김/.test(app.carText())); done('no speed signal: only the note, no made-up picture');
+        car({ kmh: 0 }); await until('the picture', () => shown().length > 10); const first = R.bytes; await until('the app to say so', () => app.status.parked === 'yes', 2000); assert.strictEqual(R.anims.size, 9); done('standing: ' + shown().length + ' layers, ' + R.anims.size + ' animations, ' + (first / 1048576).toFixed(1) + ' MB sent so far');
+        car({ kmh: 2.5 }); await wait(700); assert(shown().length > 10); done('rolling at 2.5 km/h keeps it');
+        car({ kmh: 30 }); const t = Date.now(); await until('the picture to go', () => shown().length === 1, 2000); const gone = Date.now() - t; assert(gone < 600, gone + ' ms'); assert.strictEqual(R.anims.size, 0); await until('the app to say so', () => /주행 중/.test(app.carText()), 2000); done('driving: gone after ' + gone + ' ms, the note stays');
+        car({ kmh: 2 }); await wait(2600); assert.strictEqual(shown().length, 1); car({ kmh: 0 }); await wait(1000); assert.strictEqual(shown().length, 1); await until('the picture again', () => shown().length > 10, 3000); done('back only after standing for 2 s');
+        car({}); await wait(2000); assert(shown().length > 10); await until('hidden without signals', () => shown().length === 1, 2500); done('speed signal lost: hidden after 3 s');
+        car({ gear: 'D' }); await wait(600); assert.strictEqual(shown().length, 1); car({ gear: 'P' }); await until('P', () => shown().length > 10); car({ gear: 'P', kmh: 20 }); await until('speed beats P', () => shown().length === 1); car({ kmh: 0 }); await until('standing', () => shown().length > 10); done('P alone is enough, D is not, a speed beats P');
+
+        for (const pg of ['cb', 'sb']) { app.ask(pg); await until(pg, () => app.status.live === pg); await wait(300); assert.strictEqual(R.anims.size, 0); const u = R.uniforms, b = R.bytes; await wait(3000); const n = (R.uniforms - u) / 3; assert(n > 200, n + ' a second'); done(pg + ': ' + Math.round(n) + ' values, ' + ((R.bytes - b) / 3072).toFixed(1) + ' KB a second; late at most ' + app.status.late + ' ms'); }
+        app.ask('sa'); await until('sa', () => app.status.live === 'sa'); await wait(300); assert.strictEqual(R.anims.size, 11); const b = R.bytes; await wait(3000); done('sa: 11 animations, ' + ((R.bytes - b) / 3072).toFixed(1) + ' KB a second');
+        app.ask('grid'); await until('grid', () => app.status.live === 'grid'); await wait(300); assert.strictEqual(shown().length, 1); assert.strictEqual(shown()[0].w, 800); done('edge test');
+        app.ask('nonsense'); await wait(200); assert.strictEqual(app.status.page, 'grid'); app.ask('ca'); await until('ca', () => app.status.live === 'ca');
+        R.conns[R.conns.length - 1].destroy(); await until('a new connection', () => R.conns.length > 1 && shown().length > 10 && R.anims.size === 9, 8000); await wait(300); assert(Array.from(R.assets.values()).filter((a) => a.format !== 'r8').every((a) => a.got)); done('cluster-render restarted: everything is made again');
+        app.ask('off'); await until('off', () => app.status.page === 'off'); await wait(300); assert.strictEqual(shown().length, 0); assert.strictEqual(R.anims.size, 0); done('off: nothing shown, nothing moving');
+        p.kill(); await wait(600); await until('the app to notice', () => !app.connected()); assert(/꺼져 있음/.test(app.stateText())); done('service gone: the app says so');
+        p = service({ KER_HUD_OFF_MS: '1500' }); kids.push(p); await until('the app again', () => app.connected() && app.status.renderer === 'ready', 10000); assert.strictEqual(app.status.page, 'off'); app.ask('sa'); await until('sa', () => shown().length > 10); await until('off by itself', () => app.status.page === 'off' && shown().length === 0, 4000); done('off after a restart, and off by itself when the time is over');
+        app.close(); assert.deepStrictEqual(R.bad, []); assert(!/uncaught|refused|handler/.test(logText()), logText().split('\n').filter((l) => /uncaught|refused|handler/.test(l)).join('\n')); done('no message outside the protocol\'s limits, no error in the log');
+        console.log('layers ' + R.layers.size + ', assets ' + R.assets.size + ', node ' + process.version);
+    } catch (e) { console.log('FAIL ' + (e && e.stack || e)); R.bad.slice(0, 8).forEach((x) => console.log('  ' + x)); try { console.log(logText().split('\n').slice(-25).join('\n')); } catch (x) {} process.exitCode = 1; }
+    kids.forEach((k) => { try { k.kill(); } catch (e) {} }); server.close(); setTimeout(() => process.exit(), 300);
+})();

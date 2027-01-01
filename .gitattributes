@@ -1,0 +1,7 @@
+# what the car runs and the Store packs keeps LF and its exact bytes
+native/** text=auto eol=lf
+app/** text=auto eol=lf
+*.etc2 binary
+*.gz binary
+*.tgz binary
+*.png binary

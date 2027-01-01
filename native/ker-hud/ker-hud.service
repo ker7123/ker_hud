@@ -1,0 +1,15 @@
+[Unit]
+Description=ker-hud 0.1.0: frame test on the head-up display (cluster-render hud layers, signals read only)
+RequiresMountsFor=/var/opt
+Wants=cluster-render.socket
+After=cluster-render.socket vsomeipd.service local-fs.target
+
+[Service]
+User=root
+Environment=PATH=/usr/bin:/bin
+ExecStart=/usr/bin/node /var/opt/ker-hud/current/hud.js
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

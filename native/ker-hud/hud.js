@@ -1,0 +1,114 @@
+// ker-hud: the frame test on the head-up display, made-up values in the approved design (view.js), through cluster-render's `hud`.
+// Starts switched off after every boot and goes off by itself after 30 minutes. The picture is on the HUD only while the car is known to
+// stand: a fresh speed below 3 km/h, or P with no fresh speed. Otherwise a small note stays. Signals are only listened to.
+// The centre screen app "HUD test" (ker_hud_toggle) talks to it over /dev/shm/ker-hud/ctl.sock.
+'use strict';
+const fs = require('fs'), path = require('path'), zlib = require('zlib'), net = require('net');
+
+const VERSION = '0.1.0';   // the same as component.json's: test/hud.test.js checks it
+const HERE = __dirname, ENV = process.env;
+const STATE = ENV.KER_HUD_STATE || '/var/opt/ker-hud', CR_DIR = ENV.KER_HUD_CR || '/var/opt/cluster-render/current', CTL = ENV.KER_HUD_CTL || '/dev/shm/ker-hud/ctl.sock';
+const OFF_MS = +ENV.KER_HUD_OFF_MS || 30 * 60000, FRESH_MS = 3000, GO = 3, STAND = 1, STAND_MS = 2000;      // km/h
+
+/* ------------------------------------------------------------------ log */
+function mkdirs(d) { try { fs.mkdirSync(d); } catch (e) { if (e.code === 'ENOENT') { mkdirs(path.dirname(d)); fs.mkdirSync(d); } else if (e.code !== 'EEXIST') throw e; } }
+const LOG = path.join(STATE, 'log', 'hud.log'), t0 = Date.now();
+try { mkdirs(path.dirname(LOG)); } catch (e) {}
+function log(s) {
+    try {
+        let size = 0; try { size = fs.statSync(LOG).size; } catch (e) {}
+        if (size > 512 * 1024) { try { fs.renameSync(LOG, LOG + '.1'); } catch (e) {} }
+        fs.appendFileSync(LOG, new Date().toISOString() + ' ' + s + '\n');
+    } catch (e) {}
+}
+log('start ' + VERSION);
+process.on('uncaughtException', (e) => { log('uncaught: ' + (e && e.stack || e)); });
+
+/* ------------------------------------------------------------------ renderer */
+let CR, textHelper = null;
+try { CR = require(path.join(CR_DIR, 'cluster_render_client.js')); } catch (e) { log('needs cluster-render installed: ' + e.message); process.exit(1); }
+try { textHelper = require(path.join(CR_DIR, 'cluster_render_text.js')); } catch (e) { log('no text helper: ' + e.message); }
+const view = require('./view.js'), json = (n) => JSON.parse(fs.readFileSync(path.join(HERE, n), 'utf8'));
+const FILES = { cars: 'cars.etc2', look: 'look.rgba.gz', grid: 'grid.etc2' };
+const load = (n) => { const d = fs.readFileSync(path.join(HERE, FILES[n])); return /\.gz$/.test(FILES[n]) ? zlib.gunzipSync(d) : d; };
+const cr = new CR.ClusterRender('ker_hud', ENV.KER_HUD_SOCKET || CR.DEFAULT_PATH || '/dev/shm/cluster-render/render.sock');
+let ready = false, hud = null, page = 'off', offAt = 0, target = 'idle', why = '', refused = '';
+/** Made on the first page asked for: until then nothing of ours goes to the display. */
+function screen() {
+    if (!hud && ready) {
+        const text = cr.texts && textHelper ? { Font: textHelper.Font, Text: textHelper.Text, bytes: (b) => Buffer.from(b, 'base64') } : null;
+        hud = view.build(cr, { cars: json('cars.json'), look: json('look.json') }, load, text, log); hud.moving(!standing());
+    }
+    return hud;
+}
+function setPage(p) {
+    if (view.PAGES.indexOf(p) < 0) return;
+    page = p; offAt = p === 'off' ? 0 : Date.now() + OFF_MS; late.max = late.sum = late.n = 0;
+    if (p !== 'off') screen(); if (hud) hud.show(p);
+    log('asked for ' + p);
+}
+cr.on('ready', () => { ready = true; log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts); if (page !== 'off') setPage(page); tell(); });      // after a reconnect the client has made everything again by itself
+cr.on('refused', (op, ref, r) => { refused = op + (r ? ': ' + r : ''); log('refused ' + op + ' ' + ref + (r ? ': ' + r : '')); });
+cr.on('layer', (ref, st, r) => { if (st !== 'shown' && st !== 'hidden') log('layer ' + ref + ' ' + st + (r ? ': ' + r : '')); });
+cr.on('target', (t, st, holder, r) => { if (t !== 'hud') return; log('hud ' + st + (holder ? ' by ' + holder : '') + (r ? ': ' + r : '')); target = st; why = r || ''; tell(); });
+cr.on('error', (e) => log('error ' + (e && e.message || JSON.stringify(e))));
+cr.on('quarantine', (r) => { refused = r ? 'quarantine: ' + r : ''; log('quarantine: ' + r); });
+cr.connect();
+const stop = () => { log('stop'); try { if (hud) hud.close(); cr.close(); } catch (e) {} setTimeout(() => process.exit(0), 200); };
+process.on('SIGTERM', stop); process.on('SIGINT', stop);
+
+/* ------------------------------------------------------------------ does the car stand? */
+const sp = { v: 0, at: 0, n: 0 }, gear = { p: false, at: 0 }; let moved = Date.now() - STAND_MS, stands = false;
+const fresh = (at) => Date.now() - at < FRESH_MS;
+function standing() {
+    if (fresh(sp.at)) { if (sp.v >= GO || (!stands && sp.v >= STAND)) moved = Date.now(); stands = Date.now() - moved >= STAND_MS; } else stands = gear.p && fresh(gear.at);
+    return stands;
+}
+const parked = () => (standing() ? 'yes' : fresh(sp.at) ? 'moving' : 'unknown');
+const isNum = (x) => typeof x === 'number' && isFinite(x);
+require('./signals.js').start([
+    { id: 'de.bmw.chassis.SpeedAcceleration', tag: 'Speed', names: { vehicleSpeed: (v) => {      // x 64, checked on the car (ker_cluster)
+        const r = v && v.speedVehicleCentreOfGravity; if (!isNum(r) || r >= 65535) return;
+        sp.v = r / 64; sp.at = Date.now(); if (!sp.n++) log('first speed ' + sp.v); if (sp.v >= GO) guard(); } } },
+    { id: 'de.bmw.powertrain.Powertrain', tag: 'PT', names: { dataDisplayGearboxSecure: (v) => { if (!v) return; gear.p = v.dummy4 === 'P' || v.dummy4 === 1; gear.at = Date.now(); } } }
+], log);
+let was = '';
+function guard() {
+    const p = parked(); if (hud) hud.moving(p !== 'yes');
+    if (p !== was) { was = p; log('standing: ' + p); tell(); }
+}
+setInterval(() => { guard(); if (offAt && Date.now() > offAt) { log('30 minutes are over'); setPage('off'); tell(); } }, 250);
+
+/* ------------------------------------------------------------------ is this process on time? (method B depends on it) */
+const late = { max: 0, sum: 0, n: 0 }; let due = Date.now() + 25;
+setInterval(() => { const d = Math.max(0, Date.now() - due); due = Date.now() + 25; if (page === 'off') return; late.max = Math.max(late.max, d); late.sum += d; late.n++; }, 25);
+let cpu = process.cpuUsage(), cpuAt = Date.now(), load1 = 0;
+setInterval(() => {
+    const c = process.cpuUsage(cpu), ms = Date.now() - cpuAt; cpu = process.cpuUsage(); cpuAt = Date.now(); load1 = Math.round((c.user + c.system) / 10 / ms);
+    if (page !== 'off') log('page ' + page + ', hud ' + target + ', standing ' + parked() + ', late max ' + late.max + ' ms mean ' + (late.sum / Math.max(1, late.n)).toFixed(1) + ' ms, cpu ' + load1 + ' %');
+}, 10000);
+
+/* ------------------------------------------------------------------ the app's socket: {"cmd":"status"} | {"cmd":"page","page":"ca"} */
+const clients = new Set();
+const status = () => JSON.stringify({ ev: 'status', version: VERSION, page: page, live: hud ? hud.live() : 'off', renderer: ready ? 'ready' : 'waiting', hud: target, reason: why, refused: refused,
+    parked: parked(), late: late.max, cpu: load1, offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
+function tell() { const s = clients.size ? status() : ''; clients.forEach((c) => { try { c.write(s); } catch (e) {} }); }
+if (CTL.indexOf('pipe') < 0) { try { mkdirs(path.dirname(CTL)); } catch (e) {} try { fs.unlinkSync(CTL); } catch (e) {} }
+const srv = net.createServer((c) => {
+    clients.add(c); c.on('error', () => {}); c.on('close', () => clients.delete(c)); let b = '';
+    c.on('data', (d) => {
+        b += d.toString('utf8'); if (b.length > 4096) b = ''; let i;
+        while ((i = b.indexOf('\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 1); let m = null; try { m = JSON.parse(l); } catch (e) {} if (m && m.cmd === 'page') setPage(String(m.page)); if (m) tell(); }
+    });
+    try { c.write(status()); } catch (e) {}
+});
+srv.on('error', (e) => log('control: ' + (e && e.message || e)));
+srv.listen(CTL, () => {
+    try {
+        const g = fs.readFileSync('/etc/group', 'utf8').split('\n').find((x) => x.indexOf('tm_oap_app:') === 0);
+        if (g) fs.chownSync(CTL, 0, parseInt(g.split(':')[2], 10));
+        fs.chmodSync(CTL, parseInt('660', 8));
+    } catch (e) { log('control perm: ' + (e && e.message || e)); }
+    log('control socket ' + CTL);
+});
+setInterval(tell, 1000);

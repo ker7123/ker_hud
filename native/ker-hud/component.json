@@ -1,0 +1,67 @@
+{
+  "id": "ker-hud",
+  "kind": "tool",
+  "version": "0.1.0",
+  "title": "HUD test (ker7123)",
+  "description": "Frame test for ker7123's own head-up display: the approved design with made-up values, drawn through cluster-render's hud. Off after every start; switched from the centre screen app \"HUD test\" (ker_hud_toggle) and off by itself after 30 minutes. The picture shows only while the car stands (speed below 3 km/h, or P); while driving a small note stays instead. Reads speed and gear only (listens; nothing on the car is set). Turn off the custom cluster and other HUD apps for the test. Uninstall to remove it. Log: /var/opt/ker-hud/log/hud.log.",
+  "mguHmi": [
+    "ID7"
+  ],
+  "uninstallable": true,
+  "requires": {
+    "mgu-deploy": "0.7.0",
+    "cluster-render": "0.9.4"
+  },
+  "files": [
+    {
+      "path": "hud.js",
+      "mode": "0644"
+    },
+    {
+      "path": "view.js",
+      "mode": "0644"
+    },
+    {
+      "path": "signals.js",
+      "mode": "0644"
+    },
+    {
+      "path": "cars.json",
+      "mode": "0644"
+    },
+    {
+      "path": "look.json",
+      "mode": "0644"
+    },
+    {
+      "path": "cars.etc2",
+      "mode": "0644"
+    },
+    {
+      "path": "look.rgba.gz",
+      "mode": "0644"
+    },
+    {
+      "path": "grid.etc2",
+      "mode": "0644"
+    }
+  ],
+  "units": [
+    {
+      "name": "ker-hud.service",
+      "from": "ker-hud.service"
+    }
+  ],
+  "enable": [
+    {
+      "unit": "ker-hud.service",
+      "target": "multi-user.target"
+    }
+  ],
+  "restart": [
+    "ker-hud.service"
+  ],
+  "recmgr": [
+    "ker-hud"
+  ]
+}

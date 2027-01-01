@@ -11,12 +11,12 @@ import numpy as np
 from PIL import Image, ImageFilter
 from scipy.ndimage import distance_transform_edt
 
-Q = 1.5                 # sheet pixels per HUD pixel at each cell's own distance
+Q = 1.2                 # sheet pixels per pixel of CAM at each cell's own distance; the screen shows CAM at 0.76 (COMFORT) or 0.63 (SPORT)
 # kind, lane x (m, right +), nearest z, cells, size ratio from cell to cell, cell w h, where the point (lane x, ground, z) is in the cell
 SETS = {
-    'lead':  dict(kind='x4s',   X=0.0, z0=6.0, n=12, r=1.15, w=136, h=112, ax=68,  ay=96),
-    'side':  dict(kind='x4s',   X=3.3, z0=1.5, n=16, r=1.13, w=184, h=152, ax=112, ay=132),
-    'truck': dict(kind='truck', X=3.3, z0=4.0, n=12, r=1.17, w=168, h=208, ax=108, ay=192),
+    'lead':  dict(kind='x4s',   X=0.0, z0=6.0, n=12, r=1.15, w=112, h=92,  ax=56, ay=78),
+    'side':  dict(kind='x4s',   X=3.3, z0=1.5, n=16, r=1.13, w=148, h=124, ax=90, ay=106),
+    'truck': dict(kind='truck', X=3.3, z0=4.0, n=12, r=1.17, w=136, h=168, ax=87, ay=154),
 }
 D = 12.3
 def z_of(s, i): return (D + s['z0']) * s['r'] ** i - D      # the size falls by r each cell
@@ -35,13 +35,6 @@ def cell(job):
     a = im.getchannel('A'); im = im.filter(ImageFilter.UnsharpMask(.7, 60, 0)); im.putalpha(a); im.save(keep)
     return name, i, np.asarray(im)
 
-def own(_):
-    import phototex as p
-    im, (x, y) = p.own(2); a = im.getchannel('A'); im = im.filter(ImageFilter.UnsharpMask(.9, 60, 0)); im.putalpha(a)
-    bx = im.getbbox(); x0, y0 = (bx[0] - 4 + x) // 2 * 2 - x, (bx[1] - 4 + y) // 2 * 2 - y      # whole HUD pixels
-    w = -(-(bx[2] + 4 - x0) // 8) * 8; h = -(-(bx[3] + 4 - y0) // 8) * 8
-    c = Image.new('RGBA', (w, h)); c.paste(im, (-x0, -y0)); return np.asarray(c), ((x + x0) // 2, (y + y0) // 2, w // 2, h // 2)
-
 def etc2():
     spec = importlib.util.spec_from_file_location('etc2', ENC); e = importlib.util.module_from_spec(spec); spec.loader.exec_module(e); return e
 def band(a):            # 4 x 4 blocks stand alone, so the sheet is encoded in bands, the clear blocks as zeros
@@ -59,14 +52,13 @@ def main():
     if len(sys.argv) > 3:                                    # one picture: IN.png -> NAME.etc2 and NAME.png (decoded)
         a = np.asarray(Image.open(sys.argv[3]).convert('RGBA')); name = os.path.splitext(os.path.basename(sys.argv[3]))[0].replace('-src', ''); return save(bleed(a), name, pool)
     jobs = [(n, i) for n in SETS for i in range(SETS[n]['n'])]
-    r_own = pool.apply_async(own, (0,)); done = pool.map(cell, jobs, chunksize=1); ownpx, ownbox = r_own.get()
+    done = pool.map(cell, jobs, chunksize=1)
     meta = {}; W = 1024; y = 0; parts = []
     for n, s in SETS.items():
         cols = W // s['w']; meta[n] = dict(x=0, y=y, cols=cols, z0=s['z0'], r=s['r'], n=s['n'], w=s['w'], h=s['h'], ax=s['ax'], ay=s['ay'], q=Q, X=s['X'])
         for nm, i, a in done:
             if nm == n: parts.append((i % cols * s['w'], y + i // cols * s['h'], a)); edge = max(a[0, :, 3].max(), a[-1, :, 3].max(), a[:, 0, 3].max(), a[:, -1, 3].max()); print(n, i, 'z %.1f' % z_of(s, i), 'EDGE TOUCHED %d' % edge if edge > 3 else '')
         y += -(-s['n'] // cols) * s['h']
-    parts.append((0, y, ownpx)); meta['own'] = dict(x=0, y=y, w=ownpx.shape[1], h=ownpx.shape[0], at=ownbox); y += ownpx.shape[0]
     H = -(-y // 4) * 4; sheet = np.zeros((H, W, 4), np.uint8)
     for x0, y0, a in parts: sheet[y0:y0 + a.shape[0], x0:x0 + a.shape[1]] = bleed(a)
     meta['sheet'] = dict(w=W, h=H)
