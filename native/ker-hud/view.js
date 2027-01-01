@@ -107,8 +107,8 @@ const BARS = HEAD + 'uniform highp float u_time;uniform float u_n;void main(){ve
     'float in_=step(1.,mod(p.x,8.))*step(mod(p.y,12.),10.);vec3 c=abs(i-n)<.5?(up>.5?vec3(1.):vec3(.24,.84,1.)):vec3(.16,.20,.26);gl_FragColor=vec4(c*in_,in_)*u_al;}';
 
 /* ------------------------------------------------------------------ the layers */
-/** cr: cluster-render's client (or the preview's stand-in). A: { cars, look } (cars.json, look.json). load(name): an asset's data. text: { Font, Text, bytes }. */
-function build(cr, A, load, text, log) {
+/** cr: cluster-render's client (or the preview's stand-in). A: { cars, look } (cars.json, look.json). load(name): an asset's data. text: { Font, Text, bytes }. says(): what the car says now (car.js), for the page 'live'. */
+function build(cr, A, load, text, log, says) {
     const T = 'hud', cars = A.cars, look = A.look, AT = look.at;
     let page = 'off', live = 'off', mode = '', scene = '', t0 = 0, timer = null, slow = null, moving = false, anims = [];
     const asset = (name, format, w, h, sampling) => { const r = cr.asset({ target: T, format: format, w: w, h: h, sampling: sampling }); cr.pixels(r, null, load(name)); return r; };
@@ -128,10 +128,10 @@ function build(cr, A, load, text, log) {
         l.swap = (k) => { if (k === now) return; now = k; l.on = !!names[k]; if (l.on) cr.uniform(l.ref, 'u_uv', unit(AT[names[k]])); if (scene) show(l); };
         l.swap(keys[0]); return l;
     }
-    const has = (l) => !!scene && (l.in.indexOf(scene) >= 0 || l.in.indexOf(mode) >= 0), show = (l) => cr.set(l.ref, { visible: has(l) && l.on });
-    const back = (l) => { l.back = true; return l; }, D = (t) => drive(t, scene);
+    const has = (l) => (scene === 'l' ? !!l.live && l.in.indexOf(mode) >= 0 : !!scene && !l.only && (l.in.indexOf(scene) >= 0 || l.in.indexOf(mode) >= 0)), show = (l) => cr.set(l.ref, { visible: has(l) && l.on });
+    const back = (l) => { l.back = true; return l; }, real = (l) => { l.live = true; return l; }, only = (l) => { l.live = l.only = true; return l; }, D = (t) => drive(t, scene);
 
-    const road = add('cs', layer(ROAD, 180, 30, 312, 188, 0)); move('cs', road, 'u_d', (t) => [t * SPEED], { keys: [[0, 0], [LOOP, LOOP / 1000 * SPEED]] });
+    const road = real(add('cs', layer(ROAD, 180, 30, 312, 188, 0))); move('cs', road, 'u_d', (t) => [t * SPEED], { keys: [[0, 0], [LOOP, LOOP / 1000 * SPEED]] });
     back(picture('c', { k: 'c' }, 1)); back(picture('s', { k: 's' }, 1));
     const accs = (m) => { const l = picture(m, { on: 'acc_on_' + m, over: 'acc_over_' + m, wait: 'acc_wait_' + m }, 1); move(m, l, 'u_al', (t) => [D(t).lead[0] < NEAR ? 0 : 1]); return l; }; S.acc = { c: accs('c'), s: accs('s') };
     const side = (n) => { const l = picture('w', { k: 'lane_' + n }, 1); move('w', l, 'u_al', (t) => [D(t)['hands' + n]]); }; side(1); side(2);
@@ -142,20 +142,21 @@ function build(cr, A, load, text, log) {
     };
     car('truck', 'truck', true, 200, 24, 140, 192, 2); car('side', 'left', true, 190, 24, 150, 192, 3); car('side', 'right', false, 332, 24, 150, 192, 3); car('lead', 'lead', false, 296, 24, 80, 120, 4);
     const lock = add('cs', layer(LOCK, 266, 24, 140, 130, 5)); cr.bind(lock.ref, 'u_s', bits); cr.uniform(lock.ref, 'u_z', [look.w, look.h]); move('cs', lock, 'u_c', (t) => D(t).lead);
-    picture('c', { k: 'own_c' }, 6); picture('s', { k: 'own_s' }, 6);
+    real(picture('c', { k: 'own_c' }, 6)); real(picture('s', { k: 'own_s' }, 6));
     const hands = (n) => { const l = picture('w', { k: 'hands_' + n }, 7); move('w', l, 'u_al', (t) => [D(t)['hands' + n]]); }; hands(1); hands(2);
 
     const ecoY = (v) => 82 + 134 * Math.min(v, 59) / 75, rpmY = (n) => 205 - 141 * n / 7.5;
-    const gauge = back(add('cs', layer(GAUGE, 350, 50, 212, 172, 2))); move('c', gauge, 'u_f', (t) => { const d = D(t); return [ecoY(d.eco), d.regen, 0]; }); move('s', gauge, 'u_f', (t) => [rpmY(D(t).rpm), 0, 0]);
+    const gauge = real(back(add('cs', layer(GAUGE, 350, 50, 212, 172, 2)))); move('c', gauge, 'u_f', (t) => { const d = D(t); return [ecoY(d.eco), d.regen, 0]; }); move('s', gauge, 'u_f', (t) => [rpmY(D(t).rpm), 0, 0]);
     const wall = back(add('cs', layer(WALL, 78, 2, 40, 94, 2))); move('cs', wall, 'u_f', (t) => [D(t).nav]);
-    const band = (modes, x, y, w, h, b, l, v) => { const r = back(add(modes, layer(BAND, x, y, w, h, 2))); cr.uniform(r.ref, 'u_b', b); cr.uniform(r.ref, 'u_l', l); move(modes, r, 'u_f', v); };
+    const band = (modes, x, y, w, h, b, l, v) => { const r = back(add(modes, layer(BAND, x, y, w, h, 2))); cr.uniform(r.ref, 'u_b', b); cr.uniform(r.ref, 'u_l', l); move(modes, r, 'u_f', v); return r; };
     band('cs', 36, 110, 202, 32, [122, 7.5, 82, 222], [1, 2, 1.3, 1], (t) => { const d = D(t); return [d.cam, d.over, 0]; });
-    band('s', 256, 180, 236, 40, [192, 14, 287, 459], [1.5, 3, 1.4, 1.1], (t) => [D(t).tq / 60, 0, 0]);
-    const k2 = (x) => C0 + (x - C0) * (234 - cam('s').V) / (192 - cam('s').V); band('s', 244, 222, 274, 40, [234, 14, k2(287), k2(459)], [1.5, 3, 1.7, 1.1], (t) => [D(t).ps / 400, 0, 0]);
+    const tq = real(band('s', 256, 180, 236, 40, [192, 14, 287, 459], [1.5, 3, 1.4, 1.1], (t) => [D(t).tq / 60, 0, 0]));
+    const k2 = (x) => C0 + (x - C0) * (234 - cam('s').V) / (192 - cam('s').V); const ps = real(band('s', 244, 222, 274, 40, [234, 14, k2(287), k2(459)], [1.5, 3, 1.7, 1.1], (t) => [D(t).ps / 400, 0, 0]));
 
-    S.light = back(picture('c', { r: 'light_r', rl: 'light_rl', a: 'light_a', g: 'light_g', gl: 'light_gl' }, 2)); S.cam = back(picture('cs', { 0: 'cam_0', 1: 'cam_1' }, 2)); S.sign = picture('cs', { 0: 'sign_0', 1: 'sign_1' }, 2); S.bat = back(picture('c', { 0: 'bat_0', 1: 'bat_1' }, 2));
+    S.light = back(picture('c', { r: 'light_r', rl: 'light_rl', a: 'light_a', g: 'light_g', gl: 'light_gl' }, 2)); S.cam = back(picture('cs', { 0: 'cam_0', 1: 'cam_1' }, 2)); S.sign = picture('cs', { 0: 'sign_0', 1: 'sign_1' }, 2); S.bat = real(back(picture('c', { 0: 'bat_0', 1: 'bat_1' }, 2)));
+    only(picture('c', { k: 'real_c' }, 1)); only(picture('s', { k: 'real_s' }, 1)); S.name = only(picture('s', { s: 'mode_s', p: 'mode_p' }, 2)); S.degc = only(picture('cs', { k: 'degc' }, 2)); S.tri = only(picture('c', { k: 'tri' }, 2));
     S.um = back(picture('cs', { k: 'um' }, 2)); S.ucam = back(picture('cs', { 0: 'ucam_0', 1: 'ucam_1' }, 2));
-    S.rev = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => picture('s', { 0: 'n0_' + n, 1: 'n1_' + n }, 3));
+    S.rev = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => real(picture('s', { 0: 'n0_' + n, 1: 'n1_' + n }, 3)));
     const bars = add('cs', layer(BARS, 12, 166, 96, 22, 7, { time: true })); move('cs', bars, 'u_n', (t) => [t * 60 % 12], { keys: [[0, 0], [200, 12]] });
     S.tag = picture('cs', { a: 'a', b: 'b' }, 7);
 
@@ -163,8 +164,9 @@ function build(cr, A, load, text, log) {
     const texts = {}, said = {}, fonts = {}, white = [0.957, 0.969, 0.984, 1], red = [1, 0.42, 0.42, 1];
     if (text) {
         Object.keys(look.fonts).forEach((k) => { const f = look.fonts[k], font = text.Font.fromGlyphs(f.line, f.glyphs.map((g) => Object.assign({}, g, { pixels: text.bytes(g.px) }))); fonts[k] = { font: font, ref: font.asset(cr, T), f: f }; });
-        const say = (k, modes, font, x, base, w, align) => { const q = fonts[font], o = new text.Text(cr, q.font, q.ref, { target: T, klass: 'content', z: 8, x: OX + x, y: OY + base - q.f.ascent, w: w, h: q.f.line, size: q.f.line, align: align, color: white, visible: false }); texts[k] = o; add(modes, o.ref); };
-        say('nav', 'cs', 'nav', 113, 88, 110, 'left'); say('cam', 'cs', 'cam', 54, 117, 80, 'left'); say('eco', 'c', 'eco', 462, 40, 90, 'right'); say('gear', 's', 'gear', 452, 46, 100, 'right');
+        const say = (k, modes, font, x, base, w, align) => { const q = fonts[font], o = new text.Text(cr, q.font, q.ref, { target: T, klass: 'content', z: 8, x: OX + x, y: OY + base - q.f.ascent, w: w, h: q.f.line, size: q.f.line, align: align, color: white, visible: false }); texts[k] = o; return add(modes, o.ref); };
+        say('nav', 'cs', 'nav', 113, 88, 110, 'left'); say('cam', 'cs', 'cam', 54, 117, 80, 'left'); real(say('eco', 'c', 'eco', 462, 40, 90, 'right')); real(say('gear', 's', 'gear', 452, 46, 100, 'right'));
+        only(say('clock', 'cs', 'clock', 9, 218, 100, 'left')); only(say('out', 'cs', 'out', 79, 218, 76, 'right')); only(say('avg', 'c', 'avg', 462, 86, 90, 'right')); ['out', 'avg'].forEach((k) => texts[k].color([0.761, 0.784, 0.816, 1]));
     } else log('no text layers: the numbers are not drawn');
     const put = (k, s) => { if (texts[k] && said[k] !== s) { said[k] = s; texts[k].set(s); return true; } return false; };
     const wide = (font, s) => { const g = look.fonts[font].glyphs; let w = 0; for (let i = 0; i < s.length; i++) w += g.filter((q) => q.code === s.charCodeAt(i))[0].advance; return w; };
@@ -191,9 +193,36 @@ function build(cr, A, load, text, log) {
         }
         S.cam.swap(String(d.over)); S.ucam.swap(String(d.over)); S.sign.swap(String(d.over));
         if (mode === 'c') { put('eco', d.regen > 0 ? '\u2014' : d.eco.toFixed(1)); S.bat.swap(d.regen > 0 ? '1' : '0'); S.light.swap(d.light); return; }
-        put('gear', d.gear); const tint = d.rpm >= 6.5 ? [1, 0.42, 0.42] : d.rpm >= 4 ? [1, 0.847, 0.302] : [1, 1, 1], near = Math.round(d.rpm), key = near + ':' + tint[2];
+        put('gear', d.gear); revs(d.rpm);
+    }
+    function revs(rpm) {      // the figure the needle is at: large, in the gauge's colour
+        const tint = rpm >= 6.5 ? [1, 0.42, 0.42] : rpm >= 4 ? [1, 0.847, 0.302] : [1, 1, 1], near = Math.min(7, Math.round(rpm)), key = near + ':' + tint[2];
         if (S.near !== key) { S.near = key; S.rev.forEach((l, n) => { l.swap(n === near ? '1' : '0'); cr.uniform(l.ref, 'u_t', n === near ? tint : [1, 1, 1]); }); }
     }
+    /* ---- the page with real values: every 25 ms the needles go on towards what the car said last, the road goes on by the speed */
+    const F = { at: 0, road: 0, v: 0, rpm: 0, tq: 0, ps: 0, kml: 0, regen: 0 }, sent = {}, LAG = 0.12;      // LAG (s): the signals come 7 to 10 times a second
+    const give = (l, name, v) => { const s = v.map((q) => +q.toFixed(3)), k = l.ref + name, j = s.join(); if (sent[k] !== j) { sent[k] = j; cr.uniform(l.ref, name, s); } };
+    function sendReal() {
+        const d = says(), t = Date.now(), dt = clamp((t - F.at) / 1000, 0, 0.25), k = 1 - Math.exp(-dt / LAG), slow = 1 - Math.exp(-dt / 0.5), s = cr.sock; F.at = t;
+        ['v', 'rpm', 'tq', 'ps', 'regen'].forEach((n) => { F[n] += (d[n] - F[n]) * k; }); F.kml += ((d.cut ? 59 : d.kml || 0) - F.kml) * slow;      // economy comes once a second
+        F.road = (F.road + F.v / 3.6 * dt) % 9; const m = d.mode === 'c' ? 'c' : 's'; if (m !== mode) { setMode('l', m); dress(); } if (s && s.cork) s.cork();
+        give(road, 'u_d', [F.road]);
+        if (m === 'c') give(gauge, 'u_f', [ecoY(F.kml), F.regen > 0.02 ? F.regen : 0, 0]);
+        else { give(gauge, 'u_f', [rpmY(clamp(F.rpm / 1000, 0, 7.5)), 0, 0]); give(tq, 'u_f', [clamp(F.tq / 60, 0, 1), 0, 0]); give(ps, 'u_f', [clamp(F.ps / 400, 0, 1), 0, 0]); revs(F.rpm / 1000); }
+        if (s && s.uncork) s.uncork();
+    }
+    const seenIf = (l, on) => { if (l.on !== on) { l.on = on; show(l); } };
+    function wordsReal() {
+        const d = says(); put('clock', d.clock); put('out', d.out === null ? '' : d.out.toFixed(1)); seenIf(S.degc, d.out !== null);
+        if (mode === 's') { put('gear', d.gear); S.name.swap(d.mode === 'p' ? 'p' : 's'); return; }
+        put('eco', d.regen || d.kml === null ? '\u2014' : d.kml.toFixed(1)); S.bat.swap(d.regen ? '1' : '0'); put('avg', d.avg === null ? '' : '\u00d8' + d.avg.toFixed(1)); seenIf(S.tri, d.avg !== null);
+        if (d.avg !== null) { const y = ecoY(d.avg), x = C0 + 2.085 * 136 / KY * (y - cam('c').V) + 2; if (S.triAt !== y) { S.triAt = y; cr.set(S.tri.ref, { x: OX + Math.round(x), y: OY + Math.round(y) - 6 }); } }
+    }
+    function dress() {      // nothing of the made-up page's state stays: no steering glow, nothing dimmed
+        cr.uniform(road.ref, 'u_g', [0, 0, 0, 0]); cr.uniform(road.ref, 'u_k', [1]); L.forEach((l) => { if (l.live && l.back) cr.uniform(l.ref, 'u_al', [1]); }); ['eco', 'gear'].forEach((n) => { if (texts[n]) texts[n].color(white); });
+        Object.keys(sent).forEach((k) => delete sent[k]);
+    }
+    function startReal() { F.at = Date.now(); F.v = says().v; dress(); sendReal(); wordsReal(); timer = setInterval(sendReal, TICK); slow = setInterval(wordsReal, 200); }
     function halt() {
         clearInterval(timer); clearInterval(slow); timer = slow = null;
         anims.forEach((a) => cr.stop(a[0], a[1])); anims = [];
@@ -208,23 +237,23 @@ function build(cr, A, load, text, log) {
             if (n) anims.push([m.ref, n]); else log('animation refused: ' + m.name);
         });
     }
-    function setMode(p) {
-        const m = p === 'w' ? 'c' : p; scene = p; mode = m; was = ''; camRed = -1; if (!m) { L.forEach(show); return; }
+    function setMode(p, m) {
+        if (m === undefined) m = p === 'w' ? 'c' : p; scene = p; mode = m; was = ''; camRed = -1; if (!m) { L.forEach(show); return; }
         const c = cam(m); L.forEach((l) => { if (has(l)) cr.uniform(l.ref, 'u_cam', [c.V, c.F]); }); cr.uniform(road.ref, 'u_y', [c.top, c.bot]); cr.uniform(gauge.ref, 'u_e', m === 'c' ? [82, 216, 82 + 134 * 0.8] : [64, 205, 0]);
         L.forEach(show);
     }
     function apply() {
         // made-up cars never show while the car moves: only a small note stays (enough to see whether BMW's ACC display goes)
-        const want = page === 'off' ? 'off' : moving ? 'moving' : page;
+        const want = page === 'off' ? 'off' : page === 'live' ? 'live' : moving ? 'moving' : page;      // the real values may stay
         if (want === live) return;
         halt(); live = want; const view = /^[csw][ab]$/.test(live);
         if (live === 'grid' && !gridSheet) { gridSheet = asset('grid', 'etc2rgba', 800, 480, 'nearest'); cr.bind(grid, 'u_s', gridSheet); }
         cr.set(grid, { visible: live === 'grid' }); cr.set(note, { visible: live === 'moving' });
-        setMode(view ? live[0] : ''); if (view) { S.tag.swap(live[1]); start(live[1]); }
+        if (live === 'live') { setMode('l', says().mode === 'c' ? 'c' : 's'); startReal(); } else setMode(view ? live[0] : ''); if (view) { S.tag.swap(live[1]); start(live[1]); }
         log('page ' + live);
     }
-    return { show: (p) => { page = p; apply(); }, moving: (m) => { if (moving !== m) { moving = m; apply(); } }, live: () => live, seek: (ms) => { t0 = Date.now() - ms; if (timer) { send(); } words(); }, close: halt, layers: () => L.length + 2 };
+    return { show: (p) => { page = p; apply(); }, moving: (m) => { if (moving !== m) { moving = m; apply(); } }, live: () => live, seek: (ms) => { if (scene === 'l') return; t0 = Date.now() - ms; if (timer) { send(); } words(); }, close: halt, layers: () => L.length + 2 };
 }
-const api = { build: build, drive: drive, PAGES: ['off', 'grid', 'ca', 'cb', 'sa', 'sb', 'wa', 'wb'], MODES: MODES, LOOP: LOOP };
+const api = { build: build, drive: drive, PAGES: ['off', 'live', 'grid', 'ca', 'cb', 'sa', 'sb', 'wa', 'wb'], MODES: MODES, LOOP: LOOP };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KerHud = api;
 })(typeof window !== 'undefined' ? window : this);
