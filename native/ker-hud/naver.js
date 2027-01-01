@@ -2,12 +2,12 @@
 // Reads Naver Map's guidance off the centre screen (Android Auto, 1920 x 720, 4 bytes a pixel): the turn card top left and the
 // speed sign column. Pure code, no drawing and no car access. Node 8.
 //   read(buf, { bgr: true }) -> null (no Naver guidance or sign to see) or
-//   { turn: { icon, dist, road, pic }, next: { icon, dist, pic }, lanes: [{ go, color, main, also }], lanesDist, limit, camera: { kind, dist }, zone: { avg, left, sec } }
+//   { turn: { icon, dist, road, pic }, next: { icon, dist, pic }, lanes: [{ go, color, main, also }], lanesDist, onMap (the lanes come from the map, no distance), limit, camera: { kind, dist }, zone: { avg, left, sec } }
 // Distances in metres. What cannot be read for sure is null: never a guess. road = where the road name's pixels are (Korean is not read), pic = where the arrow is.
 // Shapes are compared with naver-glyphs.json, made from real screens by tools/naver/learn.js.
 'use strict';
-const W = 1920, H = 720, GX = 10, GY = 14, CARD_X = 572, TXT_X0 = 236, TXT_X1 = 575, ICON_X0 = 158, ICON_X1 = 228, SIGN_X = 1127;
-let T = null;
+const W = 1920, H = 720, GX = 10, GY = 14, CARD_X = 572, TXT_X0 = 236, TXT_X1 = 575, ICON_X0 = 158, ICON_X1 = 228;
+const CELL_W = 36; let T = null, signAt = [1127, 216];
 function glyphs() { if (!T) T = require('./naver-glyphs.json'); return T; }
 
 /* connected groups of mask pixels in a box -> [{ x0, y0, x1, y1, n, px }] sorted by x */
@@ -117,13 +117,42 @@ function read(buf, o) {
         }
     } else if (log) log.length = 0;
 
-    /* ---- speed limit sign: red ring, white inside; a large one with a picture on top when a camera is ahead */
-    let ring = -1;
-    for (let y = 195; y < 260 && ring < 0; y++) if (red(SIGN_X, y) && red(SIGN_X, y + 2) && white3(SIGN_X, y + 8) && white3(SIGN_X, y + 11)) ring = y;
+    /* ---- the lanes on the map itself, a dark box beside the junction: only when the card has none (Naver shows them there earlier, without a distance) */
+    function mapLanes() {
+        const bg = (x, y) => Math.abs(R(x, y) - 29) < 9 && Math.abs(G(x, y) - 33) < 9 && Math.abs(B(x, y) - 40) < 10, CELL = 36, seenBox = []; let best = null;
+        const ends = (x, y) => { let a = y, b = y; while (a > 17 && bg(x, a - 1)) a--; while (b < 702 && bg(x, b + 1)) b++; return [a, b + 1]; };
+        const run = (x, y) => { for (;;) { while (x < 1260 && bg(x, y)) x++; let k = 1; while (k < 6 && !bg(x + k, y)) k++; if (k > 5 || !bg(x + k + 6, y) || !bg(x + k + 12, y)) return x; x += k; } };      // over the dashes between two lanes
+        for (let y = 20; y < 700; y += 4) for (let x = 130; x < 1240; x++) {
+            if (!bg(x, y)) continue; const x0 = x; x = run(x, y); const w = x - x0, n = Math.round((w + 6) / CELL); if (n < 2 || n > 8 || Math.abs(w + 6 - n * CELL) > 7) continue;
+            const y0 = ends(x0 + (w >> 1), y)[0]; if (y - y0 > 7) continue; let y1 = 0;      // its top; its foot is the last row as wide
+            for (let v = y0 + 50; v > y0 + 35 && !y1; v--) { if (!bg(x0 + 6, v) || !bg(x - 7, v)) continue; let l = x0 + 6; while (l > x0 - 8 && bg(l - 1, v)) l--; if (Math.abs(l - x0) < 6 && Math.abs(run(l, v) - x) < 7) y1 = v + 1; }
+            if (!y1 || (strip > 0 && Math.abs(x0 - 585) < 9 && y0 < strip + 80) || (ring > 0 && Math.abs(x - SIGN_X + 55) < 14 && y1 > ring - 100 && y0 < ring + 320)) continue; const a = [y0, y1];      // part of it lies under the card or the signs
+            if (seenBox.some((q) => Math.abs(q[0] - x0) < 6 && Math.abs(q[1] - a[0]) < 6)) continue; seenBox.push([x0, a[0]]); const c = cells(x0 + (w - n * CELL) / 2, a[0], a[1], n); if (c && c.some((l) => l.go) && c.every((l) => l.main !== '?') && (!best || a[0] > best.y)) best = { y: a[0], L: c };      // the lowest = the next one
+        }
+        return best && best.L;
+    }
+    function cells(x0, y0, y1, n) {
+        const L = [], mid = (y0 + y1) / 2, ink = (x, y) => Math.abs(R(x, y) - 29) + Math.abs(G(x, y) - 33) + Math.abs(B(x, y) - 40) > 75, lit = (x, y) => { const r = R(x, y), g = G(x, y), b = B(x, y), m = Math.max(r, g, b); return m > 185 || (m > 125 && m - Math.min(r, g, b) > 70); };
+        for (let i = 0; i < n; i++) {
+            const b = { x0: Math.round(x0 + i * CELL_W) + 2, x1: Math.round(x0 + (i + 1) * CELL_W) - 2, y0: y0 + 3, y1: y1 - 3 }, br = groups(b, lit, 10).filter((g) => g.y0 < mid - 2), dm = groups(b, (x, y) => ink(x, y) && !lit(x, y) && !(br.length && nearLit(lit, x, y)), 10).filter((g) => (br.length ? g.n > 18 : g.x1 - g.x0 > 4));
+            if (!br.length && !dm.length) return null; const nm = (set, gs) => { if (!gs.length) return null; const g = join(gs); if (o.parts) o.parts.push({ i: i, set: set, g: shape(g) }); return name(set, g) || '?'; }; let col = null;
+            if (br.length) { const q = br[0].px, s = q.reduce((a, p) => [a[0] + R(p[0], p[1]), a[1] + G(p[0], p[1]), a[2] + B(p[0], p[1])], [0, 0, 0]).map((v) => v / q.length | 0); col = Math.min.apply(null, s) > 170 ? 'white' : s; }
+            const a = nm('lane', br), z = nm(br.length ? 'rest' : 'lane', dm); L.push(br.length ? { go: true, color: col, main: a, also: z } : { go: false, color: null, main: z, also: null });
+        }
+        return L;
+    }
+
+    /* ---- speed limit sign: red ring, white inside; a large one with a picture on top when a camera is ahead. Looked for, since Naver moves it when its buttons come: first where it was last, then everywhere on the right */
+    let ring = -1, SIGN_X = signAt[0]; const size = (x, y) => {      // 2 = large, 1 = plain, 0 = no sign with its top at (x, y)
+        if (!red(x, y) || !red(x, y + 2) || !white3(x, y + 9) || red(x, y - 2)) return 0; const both = (f, dx, dy) => f(x - dx, y + dy) && f(x + dx, y + dy);
+        return both(white3, 42, 45) && both(red, 52, 55) ? 2 : both(white3, 31, 40) && both(red, 37, 40) && !both(white3, 42, 40) ? 1 : 0; };
+    const centred = (x, y) => { let a = x, b = x; while (red(a - 1, y + 1)) a--; while (red(b + 1, y + 1)) b++; return b - a < 60 ? Math.round((a + b) / 2) : x; };
+    find: for (const wide of [false, true]) for (let y = wide ? 60 : signAt[1] - 3; y < (wide ? 500 : signAt[1] + 4); y++) for (let x = wide ? 700 : signAt[0]; x <= (wide ? 1225 : signAt[0]); x += 4) if (x > 55 && y > 2 && red(x, y)) { const c = centred(x, y); if (size(c, y)) { ring = y; SIGN_X = c; break find; } }
+    if (ring > 0) signAt = [SIGN_X, ring];
     function red(x, y) { return R(x, y) > 190 && G(x, y) < 70 && B(x, y) < 90; }
     function white3(x, y) { return R(x, y) > 200 && G(x, y) > 200 && B(x, y) > 200; }
     if (ring > 0) {
-        const big = white3(SIGN_X - 42, ring + 45) && white3(SIGN_X + 42, ring + 45), cy = ring + (big ? 58 : 40), hw = big ? 40 : 29, hh = big ? 22 : 17;
+        const big = size(SIGN_X, ring) === 2, cy = ring + (big ? 58 : 40), hw = big ? 40 : 29, hh = big ? 22 : 17;
         const dark = (x, y) => Math.max(R(x, y), G(x, y), B(x, y)) < 120, put = (k, set, gs) => { const a = log ? log.length : 0, s = text(set, gs, log); if (log) say(k, { s: s, from: a, to: log.length }); return s; };
         const s = put('limit', 'bold', groups({ x0: SIGN_X - hw, x1: SIGN_X + hw, y0: cy - hh, y1: cy + hh }, dark, 12));
         if (/^(\d0|1[0-3]0)$/.test(s || '') || (log && s)) out.limit = +s;
@@ -143,6 +172,7 @@ function read(buf, o) {
             }
         }
     }
+    if (!out.lanes || o.map) { const L = mapLanes(); if (L && o.map) out.mapLanes = L; else if (L) { out.lanes = L; out.onMap = true; } }
     return out.turn || out.limit !== null ? out : null;
 }
 function nearLit(lit, x, y) { return lit(x - 1, y) || lit(x + 1, y) || lit(x, y - 1) || lit(x, y + 1) || lit(x - 2, y) || lit(x + 2, y) || lit(x, y - 2) || lit(x, y + 2); }

@@ -13,7 +13,7 @@ const keys = Object.keys(truth).filter((k) => file[+k]), pix = (k) => zlib.gunzi
 const say = (m) => (m < 1000 ? m + 'm' : m / 1000 + 'km');
 function parse(t) {
     const p = t.split('|'), two = (s) => { const q = s.split(' '); return s === '-' ? null : { icon: q[0], dist: +q[1] }; }, l = p[2] === '-' ? null : p[2].split(' '), s = p[3].split(' '), o = { turn: two(p[0]), next: two(p[1]), lanes: null, lanesDist: null, limit: p[3] === '-' ? null : +s[0], camera: null, zone: null };
-    if (l) { o.lanesDist = +l.pop(); o.lanes = l.map((x) => { const q = x.split('+'); return { go: /\*/.test(x), main: q[0].replace('*', ''), also: q[1] || null }; }); }
+    if (l) { const d = l.pop(); o.lanesDist = d === '-' ? null : +d; o.lanes = l.map((x) => { const q = x.split('+'); return { go: /\*/.test(x), main: q[0].replace('*', ''), also: q[1] || null }; }); }
     if (s[1] === 'avg') o.zone = { avg: +s[2], left: s[3] ? +s[3] : undefined, sec: s[4] ? +s[4] : undefined }; else if (s[1]) o.camera = { kind: s[1], dist: +s[2] };
     return o;
 }
@@ -25,7 +25,7 @@ function learn(list) {
         const chars = (key, str) => { const s = t[key]; if (!s || !str) return; const c = str.replace(/[.:]/g, ''); if (s.to - s.from !== c.length) { console.log(k, key, 'has', s.to - s.from, 'characters, not', str); return; } for (let i = 0; i < c.length; i++) add(log[s.from + i].set, c[i], log[s.from + i].g); };
         const one = (key, name) => { const s = t[key]; if (s && name) add(log[s.from].set, name, log[s.from].g); };
         if (w.turn) { chars('dist', say(w.turn.dist)); one('icon', w.turn.icon); } if (w.next) { chars('next', say(w.next.dist)); one('nicon', w.next.icon); }
-        if (w.lanes) {
+        if (w.lanes && w.lanesDist !== null) {
             chars('lanesDist', say(w.lanesDist)); if (t.lanes !== w.lanes.length) console.log(k, 'lanes', t.lanes, 'not', w.lanes.length);
             else w.lanes.forEach((l, i) => { const s = t['lane' + i], n = s.to - s.from; if (n !== (l.also ? 2 : 1)) { console.log(k, 'lane', i, 'parts', n); return; } add(log[s.from].set, l.main, log[s.from].g); if (l.also) add(log[s.from + 1].set, l.also, log[s.from + 1].g); });
         }
