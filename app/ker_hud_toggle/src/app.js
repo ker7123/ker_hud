@@ -15,7 +15,7 @@ const logger = logging.getSDKLogger();
 
 const STATE_NAME = 'ST_OnlineApps_KerHudToggle';
 const LINES = ['khState', 'khCar', 'khInfo'];
-const BUTTONS = { khOff: 'off', khComfortA: 'ca', khComfortB: 'cb', khSportA: 'sa', khSportB: 'sb', khWarnA: 'wa', khWarnB: 'wb', khGrid: 'grid' };   // button: ker-hud's page
+const BUTTONS = { khOff: 'off', khLive: 'live', khComfortA: 'ca', khComfortB: 'cb', khSportA: 'sa', khSportB: 'sb', khWarnA: 'wa', khWarnB: 'wb', khGrid: 'grid' };   // button: ker-hud's page
 const PRESS_DEDUPE_MS = 400;
 
 /* RHMI event values arrive as booleans, or as 1/0 on some HMIs. */

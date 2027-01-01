@@ -23,11 +23,13 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
         const MODE = { c: { cw: 64, top: 50, bot: 216, nav: NAVBLUE }, s: { cw: 53, top: 12, bot: 176, nav: NAVRED } }, road = (m) => setRoad(MODE[m].cw, MODE[m].bot - 8);
         const both = (c, m) => { road(m); navSign(c, 'left', MODE[m].nav); txt(c, NAV_ROAD, 114, 35, 27, COL.white, { ko: 1 }); clockRow(c); };
         // a still's name: [x, y, w, h (HUD px of the visible part), draw]
+        const ecoTicks = (c) => { const E = ECOBAR, Y = (v) => E.y0 + (E.y1 - E.y0) * v / 75; [0, 15, 30, 45].forEach((n) => txt(c, String(n), rx(E.line[1], Y(n)) + 15, Y(n) + 5, 13, GREY)); txt(c, 'km/L', R, 57, 13, GREY, { a: 'right' }); };
+        const forceTicks = (c) => { const X = (f, y) => C0 + (287 + 172 * f - C0) * (y - V) / (192 - V);
+            [[60, '토크', 192], [400, '마력', 234]].forEach(([max, k, y]) => { [.25, .5, .75, 1].forEach((q) => txt(c, String(max * q), X(q, y + 26), y + 31, 13, GREY, { a: 'center' })); txt(c, k, 234, y + 14, 15.5, COL.white, { ko: 1 }); }); };
         const part = {
-            c: [0, 0, 562, 280, (c) => { both(c, 'c'); laneGuide(c, LANES); const E = ECOBAR, Y = (v) => E.y0 + (E.y1 - E.y0) * v / 75; [0, 15, 30, 45].forEach((n) => txt(c, String(n), rx(E.line[1], Y(n)) + 15, Y(n) + 5, 13, GREY));
-                { const y = Y(12.5), x = rx(E.line[1], y) + 3; poly(c, [[x, y], [x + 9, y - 5], [x + 9, y + 5]], GREY); } txt(c, 'km/L', R, 57, 13, GREY, { a: 'right' }); txt(c, 'Ø 12.5', R, 86, 16, GREY, { a: 'right' }); }],
-            s: [0, 0, 562, 280, (c) => { both(c, 's'); txt(c, 'SPORT', R, 66, 15, GREY, { a: 'right' }); const X = (f, y) => C0 + (287 + 172 * f - C0) * (y - V) / (192 - V);
-                [[60, '토크', 192], [400, '마력', 234]].forEach(([max, k, y]) => { [.25, .5, .75, 1].forEach((q) => txt(c, String(max * q), X(q, y + 26), y + 31, 13, GREY, { a: 'center' })); txt(c, k, 234, y + 14, 15.5, COL.white, { ko: 1 }); }); }],
+            c: [0, 0, 562, 280, (c) => { both(c, 'c'); laneGuide(c, LANES); ecoTicks(c); const E = ECOBAR;
+                { const y = E.y0 + (E.y1 - E.y0) * 12.5 / 75, x = rx(E.line[1], y) + 3; poly(c, [[x, y], [x + 9, y - 5], [x + 9, y + 5]], GREY); } txt(c, 'Ø 12.5', R, 86, 16, GREY, { a: 'right' }); }],
+            s: [0, 0, 562, 280, (c) => { both(c, 's'); txt(c, 'SPORT', R, 66, 15, GREY, { a: 'right' }); forceTicks(c); }],
         };
         ['c', 's'].forEach((m) => { const { cw, bot } = MODE[m]; part['own_' + m] = [C0 - 34, bot - 75, 68, 70, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(own, C0 - cw / 2, bot - 8 - cw * 1.0125 - .2, cw, cw * 1.0125); }]; });
         // cruise control on the road, and the same above a near car (its cell's bottom is 2 px under the corners' top): working, driver accelerates, waiting
@@ -44,15 +46,20 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
         part.a = [10, 140, 110, 22, (c) => { txt(c, 'A', 12, 157, 20, COL.white, { b: 1 }); txt(c, '렌더러', 34, 156, 15, GREY, { ko: 1 }); }];
         part.b = [10, 140, 110, 22, (c) => { txt(c, 'B', 12, 157, 20, COL.white, { b: 1 }); txt(c, '25ms', 34, 156, 15, GREY, { ko: 1 }); }];
         part.moving = [400, 10, 152, 24, (c) => txt(c, 'HUD 시험 (주행 중)', R, 27, 15, GREY, { ko: 1, a: 'right' })];
+        // the page with real values: only what is known is drawn, so its stills come one by one
+        part.real_c = [396, 44, 166, 172, (c) => { road('c'); ecoTicks(c); }]; part.real_s = [226, 184, 300, 90, (c) => { road('s'); forceTicks(c); }];
+        part.mode_s = [452, 50, 104, 22, (c) => txt(c, 'SPORT', R, 66, 15, GREY, { a: 'right' })]; part.mode_p = [452, 50, 104, 22, (c) => txt(c, 'SPORT+', R, 66, 15, GREY, { a: 'right' })];
+        part.degc = [148, 202, 28, 20, (c) => txt(c, '°C', 172, 218, 13, GREY, { a: 'right' })]; part.tri = [0, 0, 11, 12, (c) => poly(c, [[1, 6], [10, 1], [10, 11]], GREY)];
+        ['c', 's'].forEach((m) => [['on', { on: 1 }, 4], ['over', { on: 1, over: 1 }, 4], ['wait', { on: 0 }, 1]].forEach(([n, a, top]) => { for (let g = 1; g <= top; g++) part[`gap_${n}${g}_${m}`] = [300, m === 'c' ? 92 : 70, 72, 54, (c) => { road(m); accRoad(c, { set: '', gap: g, ...a }); }]; }));
         const W = 1128, at = {}, shelves = []; let x = 0, y = 0, row = 0;
         Object.keys(part).forEach((k) => { const q = part[k]; if (x + q[2] > W) { x = 0; y += row + 2; row = 0; } at[k] = { x, y, w: q[2], h: q[3], to: [q[0], q[1]] }; shelves.push([k, box(q[2], q[3], (c) => { c.translate(-q[0], -q[1]); q[4](c); })]); x += q[2] + 2; row = Math.max(row, q[3]); });
         const H = y + row, all = new Uint8Array(W * H * 4); shelves.forEach(([k, d]) => { const a = at[k]; for (let j = 0; j < a.h; j++) all.set(d.subarray(j * a.w * 4, (j + 1) * a.w * 4), ((a.y + j) * W + a.x) * 4); });
         // the numbers that change: coverage glyphs at the size they are drawn
         const fonts = {};
-        [['nav', 35, '0123456789'], ['cam', 24, '0123456789'], ['eco', 28, '0123456789.—'], ['gear', 44, 'SM12345678']].forEach(([k, sz, chars]) => {
-            const m = cv(8, 8).getContext('2d'), P = 4, asc = Math.ceil(sz * .95), line = asc + Math.ceil(sz * .35); m.font = `900 ${sz * 16}px SE`;
+        [['nav', 35, '0123456789'], ['cam', 24, '0123456789'], ['eco', 28, '0123456789.—'], ['gear', 44, 'SMDPRN123456789'], ['clock', 21, '0123456789:'], ['out', 20, '0123456789.-', 800], ['avg', 16, 'Ø0123456789.', 800], ['acc', 20.5, '0123456789']].forEach(([k, sz, chars, thin]) => {
+            const m = cv(8, 8).getContext('2d'), P = 4, asc = Math.ceil(sz * .95), line = asc + Math.ceil(sz * .35); m.font = `${thin || 900} ${sz * 16}px SE`;
             fonts[k] = { line, ascent: asc, glyphs: Array.from(chars).map((ch) => {
-                const adv = m.measureText(ch).width / 16, w = Math.ceil(adv) + 2 * P, d = box(w, line, (c) => txt(c, ch, P, asc, sz, '#fff', { b: 1 })); let a = w, b = line, e = -1, f = -1;
+                const adv = m.measureText(ch).width / 16 + (ch === 'Ø' ? 4 : 0), w = Math.ceil(adv) + 2 * P, d = box(w, line, (c) => txt(c, ch, P, asc, sz, '#fff', { b: !thin })); let a = w, b = line, e = -1, f = -1;
                 for (let j = 0; j < line; j++) for (let i = 0; i < w; i++) if (d[(j * w + i) * 4 + 3]) { a = Math.min(a, i); e = Math.max(e, i); b = Math.min(b, j); f = Math.max(f, j); }
                 const gw = e - a + 1, gh = f - b + 1, px = new Uint8Array(gw * gh); for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) px[j * gw + i] = d[((b + j) * w + a + i) * 4 + 3];
                 return { code: ch.codePointAt(0), w: gw, h: gh, left: a - P, top: b, advance: Math.round(adv), px: b64(px) }; }) };

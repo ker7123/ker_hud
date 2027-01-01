@@ -1,11 +1,12 @@
 // ker-hud: the frame test on the head-up display, made-up values in the approved design (view.js), through cluster-render's `hud`.
+// Page 'live' draws what the car says (car.js) and may stay while driving; the rest is made up:
 // Starts switched off after every boot and goes off by itself after 30 minutes. The picture is on the HUD only while the car is known to
 // stand: a fresh speed below 3 km/h, or P with no fresh speed. Otherwise a small note stays. Signals are only listened to.
 // The centre screen app "HUD test" (ker_hud_toggle) talks to it over /dev/shm/ker-hud/ctl.sock.
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), net = require('net');
 
-const VERSION = '0.2.1';   // the same as component.json's: test/hud.test.js checks it
+const VERSION = '0.3.0';   // the same as component.json's: test/hud.test.js checks it
 const HERE = __dirname, ENV = process.env;
 const STATE = ENV.KER_HUD_STATE || '/var/opt/ker-hud', CR_DIR = ENV.KER_HUD_CR || '/var/opt/cluster-render/current', CTL = ENV.KER_HUD_CTL || '/dev/shm/ker-hud/ctl.sock';
 const OFF_MS = +ENV.KER_HUD_OFF_MS || 30 * 60000, FRESH_MS = 3000, GO = 3, STAND = 1, STAND_MS = 2000;      // km/h
@@ -28,7 +29,7 @@ process.on('uncaughtException', (e) => { log('uncaught: ' + (e && e.stack || e))
 let CR, textHelper = null;
 try { CR = require(path.join(CR_DIR, 'cluster_render_client.js')); } catch (e) { log('needs cluster-render installed: ' + e.message); process.exit(1); }
 try { textHelper = require(path.join(CR_DIR, 'cluster_render_text.js')); } catch (e) { log('no text helper: ' + e.message); }
-const view = require('./view.js'), json = (n) => JSON.parse(fs.readFileSync(path.join(HERE, n), 'utf8'));
+const view = require('./view.js'), car = require('./car.js').build(log), json = (n) => JSON.parse(fs.readFileSync(path.join(HERE, n), 'utf8'));
 const FILES = { cars: 'cars.etc2', look: 'look.rgba.gz', grid: 'grid.etc2' };
 const load = (n) => { const d = fs.readFileSync(path.join(HERE, FILES[n])); return /\.gz$/.test(FILES[n]) ? zlib.gunzipSync(d) : d; };
 const cr = new CR.ClusterRender('ker_hud', ENV.KER_HUD_SOCKET || CR.DEFAULT_PATH || '/dev/shm/cluster-render/render.sock');
@@ -37,13 +38,13 @@ let ready = false, hud = null, page = 'off', offAt = 0, target = 'idle', why = '
 function screen() {
     if (!hud && ready) {
         const text = cr.texts && textHelper ? { Font: textHelper.Font, Text: textHelper.Text, bytes: (b) => Buffer.from(b, 'base64') } : null;
-        hud = view.build(cr, { cars: json('cars.json'), look: json('look.json') }, load, text, log); hud.moving(!standing());
+        hud = view.build(cr, { cars: json('cars.json'), look: json('look.json') }, load, text, log, car.now); hud.moving(!standing());
     }
     return hud;
 }
 function setPage(p) {
     if (view.PAGES.indexOf(p) < 0) return;
-    page = p; offAt = p === 'off' ? 0 : Date.now() + OFF_MS; late.max = late.sum = late.n = 0;
+    page = p; refused = ''; offAt = p === 'off' ? 0 : Date.now() + OFF_MS; late.max = late.sum = late.n = 0;
     if (p !== 'off') screen(); if (hud) hud.show(p);
     log('asked for ' + p);
 }
@@ -69,9 +70,9 @@ const isNum = (x) => typeof x === 'number' && isFinite(x);
 require('./signals.js').start([
     { id: 'de.bmw.chassis.SpeedAcceleration', tag: 'Speed', names: { vehicleSpeed: (v) => {      // x 64, checked on the car (ker_cluster)
         const r = v && v.speedVehicleCentreOfGravity; if (!isNum(r) || r >= 65535) return;
-        sp.v = r / 64; sp.at = Date.now(); if (!sp.n++) log('first speed ' + sp.v); if (sp.v >= GO) guard(); } } },
-    { id: 'de.bmw.powertrain.Powertrain', tag: 'PT', names: { dataDisplayGearboxSecure: (v) => { if (!v) return; gear.p = v.dummy4 === 'P' || v.dummy4 === 1; gear.at = Date.now(); } } }
-], log);
+        sp.v = r / 64; sp.at = Date.now(); car.speed(sp.v); if (!sp.n++) log('first speed ' + sp.v); if (sp.v >= GO) guard(); } } },
+    { id: 'de.bmw.powertrain.Powertrain', tag: 'PT', names: { dataDisplayGearboxSecure: (v) => { if (!v) return; gear.p = v.dummy4 === 'P' || v.dummy4 === 1; gear.at = Date.now(); car.gearbox(v); } } }
+].concat(car.want), log);
 let was = '';
 function guard() {
     const p = parked(); if (hud) hud.moving(p !== 'yes');
@@ -91,7 +92,7 @@ setInterval(() => {
 /* ------------------------------------------------------------------ the app's socket: {"cmd":"status"} | {"cmd":"page","page":"ca"} */
 const clients = new Set();
 const status = () => JSON.stringify({ ev: 'status', version: VERSION, page: page, live: hud ? hud.live() : 'off', renderer: ready ? 'ready' : 'waiting', hud: target, reason: why, refused: refused,
-    parked: parked(), late: late.max, cpu: load1, offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
+    parked: parked(), late: late.max, cpu: load1, seen: page === 'live' ? car.seen() : undefined, offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
 function tell() { const s = clients.size ? status() : ''; clients.forEach((c) => { try { c.write(s); } catch (e) {} }); }
 if (CTL.indexOf('pipe') < 0) { try { mkdirs(path.dirname(CTL)); } catch (e) {} try { fs.unlinkSync(CTL); } catch (e) {} }
 const srv = net.createServer((c) => {
