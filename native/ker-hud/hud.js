@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), net = require('net');
 
-const VERSION = '0.2.0';   // the same as component.json's: test/hud.test.js checks it
+const VERSION = '0.2.1';   // the same as component.json's: test/hud.test.js checks it
 const HERE = __dirname, ENV = process.env;
 const STATE = ENV.KER_HUD_STATE || '/var/opt/ker-hud', CR_DIR = ENV.KER_HUD_CR || '/var/opt/cluster-render/current', CTL = ENV.KER_HUD_CTL || '/dev/shm/ker-hud/ctl.sock';
 const OFF_MS = +ENV.KER_HUD_OFF_MS || 30 * 60000, FRESH_MS = 3000, GO = 3, STAND = 1, STAND_MS = 2000;      // km/h
@@ -47,8 +47,8 @@ function setPage(p) {
     if (p !== 'off') screen(); if (hud) hud.show(p);
     log('asked for ' + p);
 }
-cr.on('ready', () => { ready = true; log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts); if (page !== 'off') setPage(page); tell(); });      // after a reconnect the client has made everything again by itself
-cr.on('refused', (op, ref, r) => { refused = op + (r ? ': ' + r : ''); log('refused ' + op + ' ' + ref + (r ? ': ' + r : '')); });
+cr.on('ready', () => { ready = true; refused = ''; log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts); if (page !== 'off') setPage(page); tell(); });      // after a reconnect the client has made everything again by itself
+cr.on('refused', (op, ref, r) => { if (!refused) refused = op + (r ? ': ' + r : ''); log('refused ' + op + ' ' + ref + (r ? ': ' + r : '')); });      // the first is the cause and stays, the rest follow from it
 cr.on('layer', (ref, st, r) => { if (st !== 'shown' && st !== 'hidden') log('layer ' + ref + ' ' + st + (r ? ': ' + r : '')); });
 cr.on('target', (t, st, holder, r) => { if (t !== 'hud') return; log('hud ' + st + (holder ? ' by ' + holder : '') + (r ? ': ' + r : '')); target = st; why = r || ''; tell(); });
 cr.on('error', (e) => log('error ' + (e && e.message || JSON.stringify(e))));

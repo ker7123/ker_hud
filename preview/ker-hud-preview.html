@@ -211,8 +211,8 @@ function drive(t, scene) {
 
 /* ------------------------------------------------------------------ shaders (GLSL ES 1.00; all give premultiplied colour) */
 const F = (v) => { const s = String(+v.toFixed(5)); return /[.e]/.test(s) ? s : s + '.0'; }, RGB = (h) => 'vec3(' + [1, 3, 5].map((i) => F(parseInt(h.slice(i, i + 2), 16) / 255)).join(',') + ')';
-// u_r: the layer's box in mock-up co-ordinates; u_v: the horizon's y, the camera's size; u_al: how strong the layer is
-const HEAD = 'precision highp float;varying vec2 v_uv;uniform vec4 u_r;uniform vec2 u_v;uniform float u_al;\n#define P (u_r.xy+v_uv*u_r.zw)\n#define C0 ' + F(C0) + '\n#define LW (' + F(136 / KY) + '*(p.y-u_v.x))\n' +
+// u_r: the layer's box in mock-up co-ordinates; u_cam: the horizon's y, the camera's size; u_al: how strong the layer is. Never u_v: cluster-render keeps u_mvp, u_mv, u_m, u_v, u_p and u_normal for its matrices
+const HEAD = 'precision highp float;varying vec2 v_uv;uniform vec4 u_r;uniform vec2 u_cam;uniform float u_al;\n#define P (u_r.xy+v_uv*u_r.zw)\n#define C0 ' + F(C0) + '\n#define LW (' + F(136 / KY) + '*(p.y-u_cam.x))\n' +
     'vec4 over(vec4 d,vec3 c,float a){return vec4(d.rgb*(1.-a)+c*a,d.a*(1.-a)+a);}\n' +
     'float box(float x,float a,float b,float w){return clamp((x-a)/w+.5,0.,1.)*clamp((b-x)/w+.5,0.,1.);}\n';      // w: one pixel in x's unit
 const RAMP = 'vec3 ramp(vec3 a,vec3 b,vec3 c,float t){return t<.6?mix(a,b,t/.6):mix(b,c,(t-.6)/.4);}\n' +
@@ -223,24 +223,24 @@ const TRACK = RGB('#474c55'), NOTCH = RGB('#0c0e12'), LINE = RGB('#e4e4e4');
 
 const ROAD = HEAD + 'uniform float u_d;uniform vec2 u_y;uniform vec4 u_g;uniform float u_k;\n' +      // u_g: the glow under our lane's lines, its colour and strength; u_k: 1 = our lane's lines are seen
     'float sum(float t){return floor(t/9.)*4.2+min(mod(t,9.),4.2);}\n' +
-    'void main(){vec2 p=P;float h=p.y-u_v.x;if(p.y<u_y.x||p.y>u_y.y){gl_FragColor=vec4(0.);return;}\n' +
+    'void main(){vec2 p=P;float h=p.y-u_cam.x;if(p.y<u_y.x||p.y>u_y.y){gl_FragColor=vec4(0.);return;}\n' +
     'float u=(p.y-u_y.x)/(u_y.y-u_y.x),f=u<.3?u/.3*.8:u<.9?.8+(u-.3)/3.:(1.-u)*10.,w=1./LW,l=(p.x-C0)*w;vec4 c=vec4(0.);\n' +
     'c=over(c,' + RGB('#1f232a') + ',box(l,-1.5,1.5,w)*f);\n' +
     // steering assist: a glow without an edge under our lane's two lines
     'float q=(abs(abs(l)-.5)/w)/(.15/w+.6)*2.3;c=over(c,u_g.rgb,q<2.3?u_g.w*max(0.,(exp(-q*q)-.005)*.92*min(1.,u/.3)*min(1.,(1.-u)*10.)):0.);\n' +
-    'float k=' + F(D * KY) + '*u_v.y,z=k/h-' + F(D) + ',wz=k/(h*h),t=mod(u_d,9.)+z+18.6,dash=clamp((sum(t+wz*.5)-sum(t-wz*.5))/wz,0.,1.)*step(z,132.);\n' +
+    'float k=' + F(D * KY) + '*u_cam.y,z=k/h-' + F(D) + ',wz=k/(h*h),t=mod(u_d,9.)+z+18.6,dash=clamp((sum(t+wz*.5)-sum(t-wz*.5))/wz,0.,1.)*step(z,132.);\n' +
     'float x=abs(l);c=over(c,' + RGB('#eef4fc') + ',(box(x,1.472,1.528,w)+u_k*dash*box(x,.472,.528,w))*min(1.,.056/w+.35)*f);gl_FragColor=c*u_al;}';
 const CAR = HEAD + 'uniform sampler2D u_s;uniform vec3 u_c;uniform vec4 u_a,u_g,u_k;uniform vec3 u_q;\n' +
     'vec4 cell(vec2 q,float i,float s){float si=' + F(D) + '/((' + F(D) + '+u_a.z)*exp(u_a.w*i));vec2 t=q*(si/s*u_q.x)+u_k.zw;\n' +
     'if(t.x<1.||t.y<1.||t.x>u_k.x-1.||t.y>u_k.y-1.)return vec4(0.);float r=floor(i/u_g.z+.001);\n' +
     'vec4 c=texture2D(u_s,(u_g.xy+vec2(i-r*u_g.z,r)*u_k.xy+t)/u_q.yz);return vec4(c.rgb*c.a,c.a);}\n' +
-    'void main(){if(u_c.y<=0.){gl_FragColor=vec4(0.);return;}float s=u_v.y*' + F(D) + '/(' + F(D) + '+u_c.x);vec2 q=P-vec2(C0+(u_a.x+u_c.z)*' + F(KX) + '*s,u_v.x+' + F(KY) + '*s);q.x*=u_a.y;\n' +
+    'void main(){if(u_c.y<=0.){gl_FragColor=vec4(0.);return;}float s=u_cam.y*' + F(D) + '/(' + F(D) + '+u_c.x);vec2 q=P-vec2(C0+(u_a.x+u_c.z)*' + F(KX) + '*s,u_cam.x+' + F(KY) + '*s);q.x*=u_a.y;\n' +
     'float f=clamp(log((' + F(D) + '+u_c.x)/(' + F(D) + '+u_a.z))/u_a.w,0.,u_g.w-1.),i=floor(f),b=smoothstep(.3,.7,f-i);\n' +
     'vec4 c=cell(q,i,s);if(b>0.)c=mix(c,cell(q,min(i+1.,u_g.w-1.),s),b);gl_FragColor=c*u_c.y*u_al;}';
 // Round the car ahead: corners while cruise control follows it, and above it, when it is near, the set speed and the steps (a picture).
 // u_c: its distance, -, its place across; u_n: the corners' colour, shown or not; u_w: the picture's place in the sheet; u_z: the sheet's size
 const LOCK = HEAD + 'uniform sampler2D u_s;uniform vec3 u_c;uniform vec4 u_n,u_w;uniform vec2 u_z;\n' +
-    'void main(){vec2 p=P;float s=u_v.y*20.3/(12.3+u_c.x),m=2.5+2.*s,w=50.85*s+2.*m,h=45.1*s+2.*m,x=C0+u_c.z*' + F(KX) + '*s*' + F(12.3 / 20.3) + '-25.43*s-m,y=u_v.x+96.34*s-m,n=w*.24;vec4 c=vec4(0.);\n' +
+    'void main(){vec2 p=P;float s=u_cam.y*20.3/(12.3+u_c.x),m=2.5+2.*s,w=50.85*s+2.*m,h=45.1*s+2.*m,x=C0+u_c.z*' + F(KX) + '*s*' + F(12.3 / 20.3) + '-25.43*s-m,y=u_cam.x+96.34*s-m,n=w*.24;vec4 c=vec4(0.);\n' +
     'vec2 e=vec2(w,h)*.5-abs(p-vec2(x+w*.5,y+h*.5));float g=max(box(e.y,0.,1.8,1.)*box(e.x,0.,n,1.),box(e.x,0.,1.8,1.)*box(e.y,0.,n,1.));\n' +
     'float d=min(length(max(abs(e-vec2(n*.5,.9))-vec2(n*.5,.9),0.)),length(max(abs(e-vec2(.9,n*.5))-vec2(.9,n*.5),0.)));\n' +
     'c=over(c,vec3(0.),.82*exp(-d*d/11.));c=over(c,u_n.rgb,.42*exp(-d*d/3.5));c=over(c,u_n.rgb,g);c*=u_n.w;\n' +
@@ -254,19 +254,19 @@ const GAUGE = HEAD + RAMP + 'uniform vec3 u_e;uniform vec2 u_f;\n' +
     'float r=u_e.z+1.+(u_e.y-u_e.z-1.)*u_f.y;if(u_f.y>0.)c=over(c,mix(' + RGB('#0084a8') + ',' + RGB('#00c9ff') + ',clamp((p.y-u_e.z)/max(1.,r-u_e.z),0.,1.)),b*box(p.y,u_e.z+1.,r,1.));\n' +
     'float s=eco>.5?H/5.:H/7.5,y=eco>.5?p.y-u_e.x:u_e.y-p.y,i=floor(y/s+.5);if(i>.5&&i<(eco>.5?3.5:7.5))c=over(c,' + NOTCH + ',b*clamp(1.25-abs(y-i*s),0.,1.));\n' +
     'c=over(c,eco>.5&&p.y>u_e.z?' + RGB('#00c9ff') + ':' + LINE + ',e*v*(1.-gap));\n' +
-    'if(u_f.y<=0.){float L=' + F(136 / KY) + '*(u_f.x-u_v.x),x0=C0+1.7*L-3.,x1=C0+2.085*L+5.,d=p.y-u_f.x;\n' +
+    'if(u_f.y<=0.){float L=' + F(136 / KY) + '*(u_f.x-u_cam.x),x0=C0+1.7*L-3.,x1=C0+2.085*L+5.,d=p.y-u_f.x;\n' +
     'c=over(c,eco>.5||n<4.?vec3(1.):n<6.5?' + RGB('#ffc400') + ':' + RGB('#ff2020') + ',glow(d,max(x0-p.x,p.x-x1)));c=over(c,vec3(1.),box(p.x,x0,x1,1.)*box(d,-1.,1.,1.));}gl_FragColor=c*u_al;}';
 // A bar across the road's plane. u_b: y, height, x from and to at that y. u_l: the white line's gap and height, a tick's width, half the needle's. u_f: value 0..1, 1 = red
 const BAND = HEAD + RAMP + 'uniform vec4 u_b,u_l;uniform vec2 u_f;\n' +
-    'void main(){vec2 p=P;float k=(u_b.x-u_v.x)/(p.y-u_v.x),W=u_b.w-u_b.z,f=(C0+(p.x-C0)*k-u_b.z)/W,w=k/W,b=box(f,0.,1.,w),v=box(p.y,u_b.x,u_b.x+u_b.y,1.);vec4 c=vec4(0.);\n' +
+    'void main(){vec2 p=P;float k=(u_b.x-u_cam.x)/(p.y-u_cam.x),W=u_b.w-u_b.z,f=(C0+(p.x-C0)*k-u_b.z)/W,w=k/W,b=box(f,0.,1.,w),v=box(p.y,u_b.x,u_b.x+u_b.y,1.);vec4 c=vec4(0.);\n' +
     'c=over(c,' + TRACK + ',b*v);float t=clamp((p.x-u_b.z)/max(1.,W*u_f.x),0.,1.);c=over(c,u_f.y>.5?RED(t):WHITE(t),v*box(f,0.,u_f.x,w));\n' +
-    'float i=floor(f*4.+.5),m=length(vec2(1.,(p.x-C0)/(p.y-u_v.x)));if(i>.5&&i<3.5)c=over(c,' + NOTCH + ',v*clamp((u_l.z*.5+.5)-abs(f-i*.25)/w/m,0.,1.));\n' +
+    'float i=floor(f*4.+.5),m=length(vec2(1.,(p.x-C0)/(p.y-u_cam.x)));if(i>.5&&i<3.5)c=over(c,' + NOTCH + ',v*clamp((u_l.z*.5+.5)-abs(f-i*.25)/w/m,0.,1.));\n' +
     'float y=u_b.x+u_b.y+u_l.x;c=over(c,' + LINE + ',b*box(p.y,y,y+u_l.y,1.));\n' +
     'float d=abs(f-u_f.x)/w/m,e=max(u_b.x-2.5-p.y,p.y-u_b.x-u_b.y-2.5)*m;c=over(c,u_f.y>.5?' + RGB('#ff2020') + ':vec3(1.),glow(d,e));\n' +
     'c=over(c,vec3(1.),clamp(u_l.w+.5-d,0.,1.)*box(p.y,u_b.x-2.5,u_b.x+u_b.y+2.5,1.));gl_FragColor=c*u_al;}';
 // The navigation's gauge, as on a wall beside the road: uprights upright, the rest towards the vanishing point
 const WALL = HEAD + RAMP + 'uniform float u_f;\n' +
-    'void main(){vec2 p=P;float q=(p.x-91.)/(C0-91.),y=(p.y-u_v.x*q)/(1.-q),n=88.-76.*u_f,b=box(p.x,91.,100.,1.),v=box(y,12.,88.,1.);vec4 c=vec4(0.);\n' +
+    'void main(){vec2 p=P;float q=(p.x-91.)/(C0-91.),y=(p.y-u_cam.x*q)/(1.-q),n=88.-76.*u_f,b=box(p.x,91.,100.,1.),v=box(y,12.,88.,1.);vec4 c=vec4(0.);\n' +
     'c=over(c,' + TRACK + ',b*v);c=over(c,WHITE(clamp((88.-y)/max(1.,88.-n),0.,1.)),b*box(y,n,88.,1.));float i=floor((88.-y)/19.+.5);if(i>.5&&i<3.5)c=over(c,' + NOTCH + ',b*clamp(1.25-abs(88.-y-i*19.),0.,1.));\n' +
     'c=over(c,' + LINE + ',box(p.x,101.5,104.,1.)*v);c=over(c,vec3(1.),glow(y-n,max(88.5-p.x,p.x-106.)));c=over(c,vec3(1.),box(p.x,88.5,106.,1.)*box(y,n-1.,n+1.,1.));gl_FragColor=c*u_al;}';
 const PIC = HEAD + 'uniform sampler2D u_s;uniform vec4 u_uv;uniform vec3 u_t;void main(){vec4 c=texture2D(u_s,u_uv.xy+v_uv*u_uv.zw);gl_FragColor=vec4(c.rgb*u_t*c.a,c.a)*u_al;}';
@@ -282,7 +282,7 @@ function build(cr, A, load, text, log) {
     const asset = (name, format, w, h, sampling) => { const r = cr.asset({ target: T, format: format, w: w, h: h, sampling: sampling }); cr.pixels(r, null, load(name)); return r; };
     const layer = (fs, x, y, w, h, z, extra) => {
         const r = cr.effect(Object.assign({ target: T, klass: 'content', z: z, x: OX + x, y: OY + y, w: w, h: h, fs: fs, blend: 'premultiplied', visible: false }, extra || {}));
-        cr.uniform(r, 'u_r', [x, y, w, h]); cr.uniform(r, 'u_v', [38, 0.76]); cr.uniform(r, 'u_al', [1]); return r;
+        cr.uniform(r, 'u_r', [x, y, w, h]); cr.uniform(r, 'u_cam', [38, 0.76]); cr.uniform(r, 'u_al', [1]); return r;
     };
     const sheet = asset('cars', 'etc2rgba', cars.sheet.w, cars.sheet.h, 'bilinear'), bits = asset('look', 'rgba8', look.w, look.h, 'nearest');
     const L = [], M = [], S = {};   // L: every layer { ref, in: 'c' (COMFORT, warnings too) | 's' | 'w' (warnings only), on, back: steps back when it is urgent }; M: what moves { ref, in, name, v(t) }; S: signs that change their picture
@@ -378,7 +378,7 @@ function build(cr, A, load, text, log) {
     }
     function setMode(p) {
         const m = p === 'w' ? 'c' : p; scene = p; mode = m; was = ''; camRed = -1; if (!m) { L.forEach(show); return; }
-        const c = cam(m); L.forEach((l) => { if (has(l)) cr.uniform(l.ref, 'u_v', [c.V, c.F]); }); cr.uniform(road.ref, 'u_y', [c.top, c.bot]); cr.uniform(gauge.ref, 'u_e', m === 'c' ? [82, 216, 82 + 134 * 0.8] : [64, 205, 0]);
+        const c = cam(m); L.forEach((l) => { if (has(l)) cr.uniform(l.ref, 'u_cam', [c.V, c.F]); }); cr.uniform(road.ref, 'u_y', [c.top, c.bot]); cr.uniform(gauge.ref, 'u_e', m === 'c' ? [82, 216, 82 + 134 * 0.8] : [64, 205, 0]);
         L.forEach(show);
     }
     function apply() {
