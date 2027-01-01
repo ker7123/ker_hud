@@ -149,9 +149,9 @@ function build(cr, A, load, text, log, says) {
 
     const ecoY = (v) => 82 + 134 * Math.min(v, 59) / 75, rpmY = (n) => 205 - 141 * n / 7.5;
     const gauge = real(back(add('cs', layer(GAUGE, 350, 50, 212, 172, 2)))); move('c', gauge, 'u_f', (t) => { const d = D(t); return [ecoY(d.eco), d.regen, 0]; }); move('s', gauge, 'u_f', (t) => [rpmY(D(t).rpm), 0, 0]);
-    const wall = back(add('cs', layer(WALL, 78, 2, 40, 94, 2))); move('cs', wall, 'u_f', (t) => [D(t).nav]);
+    const wall = real(back(add('cs', layer(WALL, 78, 2, 40, 94, 2)))); move('cs', wall, 'u_f', (t) => [D(t).nav]);
     const band = (modes, x, y, w, h, b, l, v) => { const r = back(add(modes, layer(BAND, x, y, w, h, 2))); cr.uniform(r.ref, 'u_b', b); cr.uniform(r.ref, 'u_l', l); move(modes, r, 'u_f', v); return r; };
-    band('cs', 36, 110, 202, 32, [122, 7.5, 82, 222], [1, 2, 1.3, 1], (t) => { const d = D(t); return [d.cam, d.over, 0]; });
+    const camBand = real(band('cs', 36, 110, 202, 32, [122, 7.5, 82, 222], [1, 2, 1.3, 1], (t) => { const d = D(t); return [d.cam, d.over, 0]; }));
     const tq = real(band('s', 256, 180, 236, 40, [192, 14, 287, 459], [1.5, 3, 1.4, 1.1], (t) => [D(t).tq / 60, 0, 0]));
     const k2 = (x) => C0 + (x - C0) * (234 - cam('s').V) / (192 - cam('s').V); const ps = real(band('s', 244, 222, 274, 40, [234, 14, k2(287), k2(459)], [1.5, 3, 1.7, 1.1], (t) => [D(t).ps / 400, 0, 0]));
 
@@ -212,7 +212,24 @@ function build(cr, A, load, text, log, says) {
         give(road, 'u_d', [F.road]); give(road, 'u_n', d.lines); give(road, 'u_g', d.assist.steer === 1 ? [0.184, 0.878, 0.498, 1] : d.assist.steer === 2 ? [0.588, 0.616, 0.659, 1] : [0, 0, 0, 0]); traffic(d, dt);
         if (m === 'c') give(gauge, 'u_f', [ecoY(F.kml), F.regen > 0.02 ? F.regen : 0, 0]);
         else { give(gauge, 'u_f', [rpmY(clamp(F.rpm / 1000, 0, 7.5)), 0, 0]); give(tq, 'u_f', [clamp(F.tq / 60, 0, 1), 0, 0]); give(ps, 'u_f', [clamp(F.ps / 400, 0, 1), 0, 0]); revs(F.rpm / 1000); }
-        if (s && s.uncork) s.uncork();
+        gauges(dt); if (s && s.uncork) s.uncork();
+    }
+    /* ---- guidance read off the centre screen (naver-feed.js): its pictures come ready made, one for the turn, camera and next turn, one for the lanes; only the gauges are drawn here */
+    const G = { now: null, at: 0, a: null, b: null }, NAVFULL = 500, CAMFULL = 600;      // m: the gauges' full length, as in the mock-up
+    function guide(n) {      // n: null = nothing to show; { block, lanes: pixels, '' = none, undefined = as before; turn, cam, zone: metres left; zoneFull; over }
+        const place = (k, px, box) => {
+            if (px === undefined) return; if (!px) { if (G[k]) seenIf(G[k].l, false); return; }
+            if (!G[k]) { const t = cr.asset({ target: T, format: 'rgba8', w: box.w, h: box.h, sampling: 'nearest' }), l = only(add(k === 'a' ? 'cs' : 'c', layer(PIC, box.x, box.y, box.w, box.h, 1))); cr.pixels(t, null, px); cr.uniform(l.ref, 'u_t', [1, 1, 1]); cr.uniform(l.ref, 'u_uv', [0, 0, 1, 1]); cr.bind(l.ref, 'u_s', t); l.on = false; G[k] = { l: l, t: t }; } else cr.pixels(G[k].t, null, px);
+            seenIf(G[k].l, true);
+        };
+        if (!n) { if (G.now) { G.now = null; place('a', ''); place('b', ''); gauges(0); } return; }
+        place('a', n.block, { x: 0, y: 0, w: 240, h: 184 }); place('b', n.lanes, { x: 228, y: 224, w: 216, h: 48 }); G.now = n; G.at = Date.now(); G.gone = 0; gauges(0);
+    }
+    /** The gauges go on by the speed between two screens, at most 2 s. */
+    function gauges(dt) {
+        const n = G.now; if (scene !== 'l') return; G.gone = Math.min(2 * Math.max(5, F.v / 3.6), (G.gone || 0) + F.v / 3.6 * dt); const left = (m) => Math.max(0, m - G.gone), far = n && (n.zone !== null ? n.zone : n.cam);
+        seenIf(wall, !!n && n.turn !== null); seenIf(camBand, !!n && far !== null); if (!n) return;
+        if (n.turn !== null) give(wall, 'u_f', [clamp(left(n.turn) / NAVFULL, 0, 1)]); if (far !== null) give(camBand, 'u_f', [clamp(left(far) / (n.zone !== null ? Math.max(1, n.zoneFull) : CAMFULL), 0, 1), n.over ? 1 : 0, 0]);
     }
     /** The cars the camera sees. A place whose car changes fades out first, then in again at the new one's distance. */
     const T3 = { lead: null, left: null, right: null };
@@ -241,7 +258,7 @@ function build(cr, A, load, text, log, says) {
         cr.uniform(lock.ref, 'u_w', [0, 0, 0, 0]); L.forEach((l) => { if (l.live && l.back) cr.uniform(l.ref, 'u_al', [1]); }); ['eco', 'gear'].forEach((n) => { if (texts[n]) texts[n].color(white); });
         Object.keys(sent).forEach((k) => delete sent[k]);
     }
-    function startReal() { F.at = Date.now(); F.v = says().v; dress(); sendReal(); wordsReal(); timer = setInterval(sendReal, TICK); slow = setInterval(wordsReal, 200); }
+    function startReal() { guide(null); G.now = null; seenIf(wall, false); seenIf(camBand, false); F.at = Date.now(); F.v = says().v; dress(); sendReal(); wordsReal(); timer = setInterval(sendReal, TICK); slow = setInterval(wordsReal, 200); }
     function halt() {
         clearInterval(timer); clearInterval(slow); timer = slow = null;
         anims.forEach((a) => cr.stop(a[0], a[1])); anims = [];
@@ -265,13 +282,13 @@ function build(cr, A, load, text, log, says) {
         // made-up cars never show while the car moves: only a small note stays (enough to see whether BMW's ACC display goes)
         const want = page === 'off' ? 'off' : page === 'live' ? 'live' : moving ? 'moving' : page;      // the real values may stay
         if (want === live) return;
-        halt(); live = want; const view = /^[csw][ab]$/.test(live);
+        if (live === 'live') { wall.on = camBand.on = true; } halt(); live = want; const view = /^[csw][ab]$/.test(live);
         if (live === 'grid' && !gridSheet) { gridSheet = asset('grid', 'etc2rgba', 800, 480, 'nearest'); cr.bind(grid, 'u_s', gridSheet); }
         cr.set(grid, { visible: live === 'grid' }); cr.set(note, { visible: live === 'moving' });
         if (live === 'live') { setMode('l', says().mode === 'c' ? 'c' : 's'); startReal(); } else setMode(view ? live[0] : ''); if (view) { S.tag.swap(live[1]); start(live[1]); }
         log('page ' + live);
     }
-    return { show: (p) => { page = p; apply(); }, moving: (m) => { if (moving !== m) { moving = m; apply(); } }, live: () => live, seek: (ms) => { if (scene === 'l') return; t0 = Date.now() - ms; if (timer) { send(); } words(); }, close: halt, layers: () => L.length + 2 };
+    return { show: (p) => { page = p; apply(); }, moving: (m) => { if (moving !== m) { moving = m; apply(); } }, live: () => live, mode: () => mode, guide: (n) => { if (live === 'live') guide(n); }, seek: (ms) => { if (scene === 'l') return; t0 = Date.now() - ms; if (timer) { send(); } words(); }, close: halt, layers: () => L.length + 2 };
 }
 const api = { build: build, drive: drive, PAGES: ['off', 'live', 'grid', 'ca', 'cb', 'sa', 'sb', 'wa', 'wb'], MODES: MODES, LOOP: LOOP };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KerHud = api;

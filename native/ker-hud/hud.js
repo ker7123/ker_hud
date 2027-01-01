@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), net = require('net');
 
-const VERSION = '0.3.0';   // the same as component.json's: test/hud.test.js checks it
+const VERSION = '0.4.0';   // the same as component.json's: test/hud.test.js checks it
 const HERE = __dirname, ENV = process.env;
 const STATE = ENV.KER_HUD_STATE || '/var/opt/ker-hud', CR_DIR = ENV.KER_HUD_CR || '/var/opt/cluster-render/current', CTL = ENV.KER_HUD_CTL || '/dev/shm/ker-hud/ctl.sock';
 const OFF_MS = +ENV.KER_HUD_OFF_MS || 30 * 60000, FRESH_MS = 3000, GO = 3, STAND = 1, STAND_MS = 2000;      // km/h
@@ -45,7 +45,7 @@ function screen() {
 function setPage(p) {
     if (view.PAGES.indexOf(p) < 0) return;
     page = p; refused = ''; offAt = p === 'off' ? 0 : Date.now() + OFF_MS; late.max = late.sum = late.n = 0;
-    if (p !== 'off') screen(); if (hud) hud.show(p);
+    if (p !== 'off') screen(); if (hud) hud.show(p); naver(p === 'live');
     log('asked for ' + p);
 }
 cr.on('ready', () => { ready = true; refused = ''; log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts); if (page !== 'off') setPage(page); tell(); });      // after a reconnect the client has made everything again by itself
@@ -55,8 +55,23 @@ cr.on('target', (t, st, holder, r) => { if (t !== 'hud') return; log('hud ' + st
 cr.on('error', (e) => log('error ' + (e && e.message || JSON.stringify(e))));
 cr.on('quarantine', (r) => { refused = r ? 'quarantine: ' + r : ''; log('quarantine: ' + r); });
 cr.connect();
-const stop = () => { log('stop'); try { if (hud) hud.close(); cr.close(); } catch (e) {} setTimeout(() => process.exit(0), 200); };
+const stop = () => { log('stop'); naver(false); try { if (hud) hud.close(); cr.close(); } catch (e) {} setTimeout(() => process.exit(0), 200); };
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
+
+/* ------------------------------------------------------------------ Naver's guidance off the centre screen: another process, only while the page with real values is on */
+let feed = null, feedAt = 0, wantFeed = false, guideStats = null, guiding = false, told = '';
+function naver(on) {
+    wantFeed = on; if (!on) { if (feed) { const f = feed; feed = null; try { f.kill(); } catch (e) {} } guiding = false; return; } if (feed) return;
+    feedAt = Date.now(); let f; try { f = feed = require('child_process').fork(path.join(HERE, 'naver-feed.js'), [], { env: Object.assign({}, ENV, { KER_HUD_SHM: ENV.KER_HUD_SHM || path.dirname(CTL) }) }); } catch (e) { log('naver: ' + e.message); feed = null; return; }
+    f.on('error', (e) => log('naver: ' + (e && e.message || e)));
+    f.on('message', (m) => {
+        if (feed !== f) return; if (m.stats) { const s = guideStats = m.stats; if (s.error !== told) { told = s.error; log('naver: ' + (told || 'screens come again')); } if (s.shots === 1 || s.shots % 100 === 0) log('naver: ' + JSON.stringify(s)); }
+        if (m.guide === undefined || !hud) return; const g = m.guide, was = guiding; guiding = !!g; if (was !== guiding) log('naver: guidance ' + (guiding ? 'on' : 'gone'));
+        if (g) ['block', 'lanes'].forEach((k) => { if (g[k]) g[k] = Buffer.from(g[k], 'base64'); }); hud.guide(g);
+    });
+    f.on('exit', (c) => { if (feed !== f) return; feed = null; guiding = false; if (hud) hud.guide(null); log('naver: ended (' + c + ')'); });
+}
+setInterval(() => { if (!wantFeed) return; if (!feed) { if (Date.now() - feedAt > 10000) naver(true); return; } try { feed.send({ mode: car.now().mode === 'c' ? 'c' : 's', v: fresh(sp.at) ? sp.v : 0 }); } catch (e) {} }, 250);
 
 /* ------------------------------------------------------------------ does the car stand? */
 const sp = { v: 0, at: 0, n: 0 }, gear = { p: false, at: 0 }; let moved = Date.now() - STAND_MS, stands = false;
@@ -92,7 +107,7 @@ setInterval(() => {
 /* ------------------------------------------------------------------ the app's socket: {"cmd":"status"} | {"cmd":"page","page":"ca"} */
 const clients = new Set();
 const status = () => JSON.stringify({ ev: 'status', version: VERSION, page: page, live: hud ? hud.live() : 'off', renderer: ready ? 'ready' : 'waiting', hud: target, reason: why, refused: refused,
-    parked: parked(), late: late.max, cpu: load1, seen: page === 'live' ? car.seen() : undefined, offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
+    parked: parked(), late: late.max, cpu: load1, seen: page === 'live' ? car.seen() : undefined, naver: page === 'live' ? Object.assign({ on: guiding }, guideStats) : undefined, offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
 function tell() { const s = clients.size ? status() : ''; clients.forEach((c) => { try { c.write(s); } catch (e) {} }); }
 if (CTL.indexOf('pipe') < 0) { try { mkdirs(path.dirname(CTL)); } catch (e) {} try { fs.unlinkSync(CTL); } catch (e) {} }
 const srv = net.createServer((c) => {

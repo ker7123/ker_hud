@@ -2,8 +2,8 @@
 // Reads Naver Map's guidance off the centre screen (Android Auto, 1920 x 720, 4 bytes a pixel): the turn card top left and the
 // speed sign column. Pure code, no drawing and no car access. Node 8.
 //   read(buf, { bgr: true }) -> null (no Naver guidance or sign to see) or
-//   { turn: { icon, dist, road }, next: { icon, dist }, lanes: [{ go, color, main, also }], lanesDist, limit, camera: { kind, dist }, zone: { avg, left, sec } }
-// Distances in metres. What cannot be read for sure is null: never a guess. road = where the road name's pixels are (Korean is not read).
+//   { turn: { icon, dist, road, pic }, next: { icon, dist, pic }, lanes: [{ go, color, main, also }], lanesDist, limit, camera: { kind, dist }, zone: { avg, left, sec } }
+// Distances in metres. What cannot be read for sure is null: never a guess. road = where the road name's pixels are (Korean is not read), pic = where the arrow is.
 // Shapes are compared with naver-glyphs.json, made from real screens by tools/naver/learn.js.
 'use strict';
 const W = 1920, H = 720, GX = 10, GY = 14, CARD_X = 572, TXT_X0 = 236, TXT_X1 = 575, ICON_X0 = 158, ICON_X1 = 228, SIGN_X = 1127;
@@ -89,8 +89,8 @@ function read(buf, o) {
         const ib = log ? log.length : 0, i2 = icon({ x0: ICON_X0, x1: 214, y0: strip + 14, y1: strip + 64 }, 'icon2'); if (log) say('nicon', { from: ib, to: log.length });
         if (d !== null || log) {
             const rg = groups(line(-31, 22, ICON_X0, TXT_X1), (x, y) => R(x, y) > 90, 3), r = rg.length ? join(rg) : null;
-            out.turn = { icon: i1, dist: d, road: r ? { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 } : null };
-            if (nd !== null) out.next = { icon: i2, dist: nd };
+            out.turn = { icon: i1, dist: d, road: r ? { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 } : null, pic: i1 ? { x: 168, y: strip - 111, w: 60, h: 56 } : null };
+            if (nd !== null) out.next = { icon: i2, dist: nd, pic: i2 ? { x: 170, y: strip + 17, w: 44, h: 40 } : null };
         }
         if (top < strip - 145) lanes();
         function lanes() {
