@@ -1,7 +1,7 @@
 {
   "id": "ker-hud",
   "kind": "tool",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "title": "HUD test (ker7123)",
   "description": "Frame test for ker7123's own head-up display: the approved design with made-up values (COMFORT, SPORT, and a page of warnings: cruise control and steering assist states, hands on the wheel), drawn through cluster-render's hud. Off after every start; switched from the centre screen app \"HUD test\" (ker_hud_toggle) and off by itself after 30 minutes. The picture shows only while the car stands (speed below 3 km/h, or P); while driving a small note stays instead. Reads speed and gear only (listens; nothing on the car is set). Turn off the custom cluster and other HUD apps for the test. Uninstall to remove it. Log: /var/opt/ker-hud/log/hud.log.",
   "mguHmi": [

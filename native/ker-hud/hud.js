@@ -5,7 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), net = require('net');
 
-const VERSION = '0.2.1';   // the same as component.json's: test/hud.test.js checks it
+const VERSION = '0.2.2';   // the same as component.json's: test/hud.test.js checks it
 const HERE = __dirname, ENV = process.env;
 const STATE = ENV.KER_HUD_STATE || '/var/opt/ker-hud', CR_DIR = ENV.KER_HUD_CR || '/var/opt/cluster-render/current', CTL = ENV.KER_HUD_CTL || '/dev/shm/ker-hud/ctl.sock';
 const OFF_MS = +ENV.KER_HUD_OFF_MS || 30 * 60000, FRESH_MS = 3000, GO = 3, STAND = 1, STAND_MS = 2000;      // km/h
@@ -43,7 +43,7 @@ function screen() {
 }
 function setPage(p) {
     if (view.PAGES.indexOf(p) < 0) return;
-    page = p; offAt = p === 'off' ? 0 : Date.now() + OFF_MS; late.max = late.sum = late.n = 0;
+    page = p; refused = ''; offAt = p === 'off' ? 0 : Date.now() + OFF_MS; late.max = late.sum = late.n = 0;
     if (p !== 'off') screen(); if (hud) hud.show(p);
     log('asked for ' + p);
 }
