@@ -391,7 +391,8 @@ function build(cr, A, load, text, log, says) {
             seenIf(G[k].l, true);
         };
         if (!n) { if (G.now) { G.now = null; place('a', ''); place('b', ''); place('c', ''); gauges(0); } return; }
-        place('a', n.block, { x: 0, y: 0, w: 240, h: 184 }); place('b', n.lanes, { x: 228, y: 224, w: 216, h: 48 }); place('c', n.sign, { x: 38, y: 224, w: 48, h: 48 }); const o = G.now; if (!o || o.turn !== n.turn || o.cam !== n.cam || o.zone !== n.zone) G.gone = 0; G.now = n; gauges(0);      // the same figures again: the gauge has gone on meanwhile and stays there
+        place('a', n.block, { x: 0, y: 0, w: 240, h: 184 }); place('b', n.lanes, { x: 228, y: 224, w: 216, h: 48 }); place('c', n.sign, { x: 38, y: 224, w: 48, h: 48 }); const o = G.now; if (!o || o.turn !== n.turn || o.cam !== n.cam || o.zone !== n.zone) G.gone = n.t0 ? F.v / 3.6 * clamp((Date.now() - n.t0) / 1000, 0, 1) : 0;      // the way driven since that screen was taken
+        G.now = n; gauges(0);      // the same figures again: the gauge has gone on meanwhile and stays there
     }
     /** The gauges go on by the speed between two screens, at most 2 s. */
     function gauges(dt) {

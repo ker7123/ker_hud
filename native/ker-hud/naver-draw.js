@@ -16,9 +16,9 @@ function build(A, px) {
         d[i] = (r * a + d[i] * k) / t; d[i + 1] = (g * a + d[i + 1] * k) / t; d[i + 2] = (b * a + d[i + 2] * k) / t; d[i + 3] = t;
     }
     /** a part at the pen (x, y), in the mock-up's co-ordinates; returns how far the pen goes */
-    function put(c, name, x, y) {
+    function put(c, name, x, y, tint) {
         const p = at[name]; if (!p) return 0; const X = Math.round(x) + p[4] - c.b.x, Y = Math.round(y) + p[5] - c.b.y;
-        for (let j = 0; j < p[3]; j++) for (let i = 0; i < p[2]; i++) { const s = ((p[1] + j) * A.w + p[0] + i) * 4; if (px[s + 3]) blend(c, X + i, Y + j, px[s], px[s + 1], px[s + 2], px[s + 3]); }
+        for (let j = 0; j < p[3]; j++) for (let i = 0; i < p[2]; i++) { const s = ((p[1] + j) * A.w + p[0] + i) * 4; if (!px[s + 3]) continue; const k = tint && px[s] > 190 ? tint : null; blend(c, X + i, Y + j, k ? px[s] * k[0] / 255 : px[s], k ? px[s + 1] * k[1] / 255 : px[s + 1], k ? px[s + 2] * k[2] / 255 : px[s + 2], px[s + 3]); }      // tint: only what is lit
         return p[6] || 0;
     }
     const wide = (key, s) => s.split('').reduce((w, q) => w + at[key + q][6], 0), write = (c, key, s, x, y) => s.split('').forEach((q) => { x += put(c, key + q, x, y); });
@@ -47,18 +47,20 @@ function build(A, px) {
         if (t && n) { put(c, 'then', 12, 166); if (KIND[n.icon]) put(c, 'next_' + mode + '_' + KIND[n.icon], 0, 0); else if (cuts.next) cut(c, cuts.next, 62, 143, 34, 34, 1, TINT[mode]); const d = metres(n.dist); write(c, 'n', d[0], 107, 170); put(c, 'nu' + d[1], 107 + wide('n', d[0]) + 5, 170); }
         return c.d;
     }
+    /** The line painted on Korean roads to follow, pink or green, as Naver colours the lane's arrow (the user's choice: only the lane takes it). Its light blue is no painted line: white. */
+    const guideOf = (q) => (!Array.isArray(q) ? null : q[0] > 170 && q[0] - q[1] > 50 ? [255, 120, 175] : q[1] > 120 && q[1] - q[0] > 70 && q[1] - q[2] > 30 ? [47, 224, 127] : null);
     function lanes(L) {
         const c = canvas(LANES), n = Math.min(8, L.length), w = Math.min(44, Math.floor(208 / n)), sz = Math.min(30, w - 4), x0 = Math.round(C0 - n * w / 2);
         const order = (s) => 'lurb'.split('').filter((q) => s.indexOf(q) >= 0).join('').replace('urb', 'ur');
         for (let pass = 0; pass < 2; pass++) for (let i = 0; i < n; i++) {
-            const l = L[i], x = x0 + i * w; if (pass) { if (l.go) put(c, 'bar1_' + w, x, 0); continue; } put(c, 'bar0_' + w, x, 0);
-            const m = WAY[l.main], a = WAY[l.also] || ''; if (!m) continue; const ways = order(m + a), lit = l.go ? m[0] : ''; put(c, 'lane' + sz + '_' + ways + '_' + lit, x + (w - sz) / 2, 243 - sz / 2);
+            const l = L[i], x = x0 + i * w; if (pass) { if (l.go) put(c, 'bar1_' + w, x, 0, guideOf(l.color)); continue; } put(c, 'bar0_' + w, x, 0);
+            const m = WAY[l.main], a = WAY[l.also] || ''; if (!m) continue; const ways = order(m + a), lit = l.go ? m[0] : ''; put(c, 'lane' + sz + '_' + ways + '_' + lit, x + (w - sz) / 2, 243 - sz / 2, l.go ? guideOf(l.color) : null);
         }
         return c.d;
     }
     /** over: we are faster than it: its figures are red */
     function sign(limit, over) { const c = canvas(SIGN); put(c, 'sign' + (over ? 1 : 0) + '_' + limit, 0, 0); return c.d; }
-    return { block: block, lanes: lanes, sign: sign };
+    return { block: block, lanes: lanes, sign: sign, guideOf: guideOf };
 }
 /** Pictures cut off the screen for what we do not draw ourselves: the road's name, a turn picture without one of our own. Straight alpha, without the card's blue. */
 function cuts(buf, r, box) {

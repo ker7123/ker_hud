@@ -19,13 +19,13 @@ function sure(r) {
     const near = (a, b) => { const p = a.split(','), q = b.split(','); return p[0] === q[0] && p[3] === q[3] && [1, 2].every((i) => (p[i] === '') === (q[i] === '') && Math.abs(p[i] - q[i]) <= 1); };
     if (ok || (doubt && near(doubt, id))) { last = x; doubt = ''; return true; } doubt = id; return false;
 }
-function tell(r, buf) {
+function tell(r, buf, t0) {
     if (!r) { if (shown && Date.now() - seenAt > HOLD) { shown = false; last = null; keyA = keyB = keyC = ''; process.send({ guide: null, stats: st }); } return; }
     st.read++; if (!sure(r)) return; seenAt = Date.now(); shown = true;
     const left = r.zone ? r.zone.left : null; if (left === null) zoneFull = 0; else zoneFull = Math.max(zoneFull, left);
-    const limit = r.limit, over = limit !== null && (r.zone ? r.zone.avg !== null && r.zone.avg > limit : !!r.camera && car.v > limit), g = { turn: r.turn ? r.turn.dist : null, cam: r.camera ? r.camera.dist : null, zone: left, zoneFull: zoneFull, over: over, limit: limit };
+    const limit = r.limit, over = limit !== null && (r.zone ? r.zone.avg !== null && r.zone.avg > limit : !!r.camera && car.v > limit), g = { turn: r.turn ? r.turn.dist : null, cam: r.camera ? r.camera.dist : null, zone: left, zoneFull: zoneFull, over: over, limit: limit, t0: t0 };      // t0: when its screen was asked for
     r.cuts = D.cuts(buf, r); const sum = (q) => { let h = 0; if (q) for (let i = 3; i < q.rgba.length; i += 28) h = (h * 31 + q.rgba[i]) | 0; return h; };
-    const a = JSON.stringify([car.mode, over, r.turn && [r.turn.icon, r.turn.dist], r.next && [r.next.icon, r.next.dist], r.camera, r.zone && [r.zone.avg, left], sum(r.cuts.road), sum(r.cuts.icon), sum(r.cuts.next)]), b = car.mode === 'c' && r.lanes ? JSON.stringify(r.lanes.map((l) => [l.main, l.also, l.go])) : '';
+    const a = JSON.stringify([car.mode, over, r.turn && [r.turn.icon, r.turn.dist], r.next && [r.next.icon, r.next.dist], r.camera, r.zone && [r.zone.avg, left], sum(r.cuts.road), sum(r.cuts.icon), sum(r.cuts.next)]), b = car.mode === 'c' && r.lanes ? JSON.stringify(r.lanes.map((l) => [l.main, l.also, l.go, draw.guideOf(l.color)])) : '';
     if (a !== keyA) { keyA = a; g.block = r.turn || r.camera || r.zone ? draw.block(r, car.mode, over).toString('base64') : ''; } if (b !== keyB) { keyB = b; g.lanes = b ? draw.lanes(r.lanes).toString('base64') : ''; }
     const fast = limit !== null && car.v > limit, c = limit === null ? '' : limit + ',' + fast; if (c !== keyC) { keyC = c; g.sign = c ? draw.sign(limit, fast).toString('base64') : ''; }
     process.send({ guide: g, stats: st });
@@ -35,7 +35,7 @@ function shot() {
     cp.execFile(GRABBER, ['-s', 'center', '-n', '1', RAW], { timeout: 8000, env: Object.assign({}, ENV, { WAYLAND_DISPLAY: ENV.WAYLAND_DISPLAY || 'wayland-0', XDG_RUNTIME_DIR: ENV.XDG_RUNTIME_DIR || '/run/wayland' }) }, (err, so, se) => {
         let buf = null, r = null; const t1 = Date.now(); try { buf = fs.readFileSync(RAW); } catch (e) {} drop(); st.shots++; st.grabMs = t1 - t0;
         if (!buf || buf.length !== 1920 * 720 * 4) { st.failed++; st.error = buf ? 'size ' + buf.length : String(se || (err && err.message) || 'no picture').trim().split('\n')[0].slice(0, 160); buf = null; } else st.error = '';
-        try { r = buf && N.read(buf); tell(r, buf); } catch (e) { st.error = 'reading: ' + (e && e.message); } st.readMs = Date.now() - t1; if (st.shots === 1 || st.shots % 20 === 0) try { process.send({ stats: st }); } catch (e) {} next();
+        try { r = buf && N.read(buf); tell(r, buf, t0); } catch (e) { st.error = 'reading: ' + (e && e.message); } st.readMs = Date.now() - t1; if (st.shots === 1 || st.shots % 20 === 0) try { process.send({ stats: st }); } catch (e) {} next();
     });
 }
 try { require('os').setPriority(process.pid, 10); } catch (e) {}      // not in Node 8: hud.js starts it as it is
