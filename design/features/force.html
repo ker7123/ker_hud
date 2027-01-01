@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><style>
+@font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
+body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 18px}h2{font-size:20px;margin:0 0 10px}canvas{display:block}p{margin:0 0 8px;font-size:16px;color:#a9b4c2}
+#w canvas{width:1124px;margin-bottom:22px}.r{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 20px}.r canvas{width:361px;image-rendering:pixelated}</style>
+<h1>토크 · 마력</h1><div id="w"></div><h2>실제 HUD 픽셀</h2><div class="r" id="r"></div>
+<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="navparts.js"></script><script src="camparts.js"></script><script src="signparts.js"></script><script src="../layout/layout.js"></script><script src="roadparts.js"></script><script src="rpmparts.js"></script><script src="forceparts.js"></script><script>
+const W1 = { rpm: 3.2, gear: 'S4', mode: 'SPORT', tq: 41.8, ps: 187 }, W2 = { rpm: 5.1, gear: 'S3', mode: 'SPORT', tq: 46, ps: 328 }, W3 = { rpm: 6.7, gear: 'M3', mode: 'SPORT+', road: ROADACC, tq: 39.8, ps: 372 }, W0 = { rpm: .8, gear: 'S1', mode: 'SPORT', tq: 8, ps: 9 };
+const el = (t, x) => { const e = document.createElement(t); e.textContent = x || ''; return e; }, id = (x) => document.getElementById(x);
+(async () => { await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); const own = await load('../parts/own.png'); await loadCars();
+  const full = (o, lines, ...a) => { const k = 4, c = cv(VW * k, VH * k), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.scale(k, k); screenOf(g, own, o, ...a);
+    if (lines) { g.fillStyle = '#000000a0'; g.fillRect(0, 0, VW, VH); force(g, o); g.lineWidth = .8; const ray = (x, y, col) => { g.strokeStyle = col; g.beginPath(); g.moveTo(C0, V); g.lineTo(C0 + (x - C0) * (275 - V) / (y - V), 275); g.stroke(); }; [-1.5, -.5, .5, 1.5].forEach((l) => ray(rx(l, 176), 176, '#3ddc84')); [0, .25, .5, .75, 1].forEach((f) => ray(287 + 172 * f, 192, '#ff5ad1')); g.fillStyle = '#ffe14d'; g.beginPath(); g.arc(C0, V, 3, 0, 7); g.fill(); txt(g, '소실점', C0 - 50, V + 5, 14, '#ffe14d', { ko: 1 }); } return c; };
+  id('w').append(el('p', '① SPORT'), full(W1, 0, CAM), el('p', '② 확인: 차선(초록)과 막대의 끝·눈금(분홍)이 한 점에서 만남'), full(W1, 1, CAM), el('p', '③ SPORT+ 레드존, 모든 자리가 찬 경우'), full(W3, 0, ZONE, NEXT));
+  const shot = (o, sun) => { const a = full(o, 0, CAM), q = cv(330, 130), h = q.getContext('2d'); h.imageSmoothingQuality = 'high'; h.drawImage(sun ? day(a) : a, 232 * 4, 150 * 4, 330 * 4, 130 * 4, 0, 0, 330, 130); return q; };
+  [['공회전', W0, 0], ['가속 중', W2, 0], ['가속 중, 낮 (대략)', W2, 1]].forEach(([t, o, sun]) => { const e = el('div'); e.append(el('p', t), shot(o, sun)); id('r').append(e); }); })();
+</script>

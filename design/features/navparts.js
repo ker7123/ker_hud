@@ -72,12 +72,18 @@ function navSign(c, kind, P, no) {
 }
 /** A white needle with its glow, for every gauge. pts: its corners. */
 function needle(c, pts, glow) { c.save(); c.shadowColor = glow; c.shadowBlur = 6 * c.getTransform().d; for (let i = 0; i < 2; i++) poly(c, pts, '#ffffff'); c.restore(); }
+/** The road's vanishing point; on a page without a road, COMFORT's. */
+const vanish = () => (typeof C0 !== 'undefined' && V !== undefined ? [C0, V] : [336, 38.7]);
+/** The gauge of the way left, as on a wall beside the road: its long edges stay upright, its ends, ticks and needle point to the vanishing point. */
+function navWall(c, o) {
+  const x = 91, w = 9, y0 = 12, y1 = 88, y = y1 - (y1 - y0) * o.f, [vx, vy] = vanish(), at = (X, Y) => [X, Y + (vy - Y) * (X - x) / (vx - x)], q = (a, b, u, v, f) => poly(c, [at(a, u), at(b, u), at(b, v), at(a, v)], f);
+  q(x, x + w, y0, y1, TRACK); q(x, x + w, y, y1, whiteFill(c.createLinearGradient(0, y1, 0, y))); [.25, .5, .75].forEach((k) => { const Y = y1 - (y1 - y0) * k; q(x, x + w, Y - .75, Y + .75, TICK); });
+  q(x + w + 1.5, x + w + 4, y0, y1, '#e4e4e4'); needle(c, [at(x - 2.5, y - 1), at(x + w + 6, y - 1), at(x + w + 6, y + 1), at(x - 2.5, y + 1)], WGLOW);
+}
 /** The whole block: sign, gauge of the way left (f 0..1, built like the RPM gauge, sinks as the turn comes near), road name, metres. */
 function navBlock(c, o, P) {
   P = P || NAVBLUE; navSign(c, o.kind, P, o.no);
-  const x = 91, w = 9, y0 = 12, y1 = 88, y = y1 - (y1 - y0) * o.f, g = whiteFill(c.createLinearGradient(0, y1, 0, y));
-  c.fillStyle = TRACK; c.fillRect(x, y0, w, y1 - y0); c.fillStyle = g; c.fillRect(x, y, w, y1 - y); c.fillStyle = TICK; [.25, .5, .75].forEach((q) => c.fillRect(x, y1 - (y1 - y0) * q - .75, w, 1.5));
-  c.fillStyle = '#e4e4e4'; c.fillRect(x + w + 1.5, y0, 2.5, y1 - y0); needle(c, [[x - 2.5, y - 1], [x + w + 6, y - 1], [x + w + 6, y + 1], [x - 2.5, y + 1]], WGLOW);
+  navWall(c, o);
   txt(c, o.road, 114, 35, 27, COL.white, { ko: 1 }); txt(c, o.d, 113, 88, 35, COL.white, { b: 1 }); const tw = c.measureText(o.d).width; txt(c, o.u || 'm', 113 + tw + 6, 88, 22, GREY, { b: 1 });
 }
 /** The turn after the next, under the camera row: x 12-205, y 138-182. Quieter than the turn itself: small sign, no gauge. o: { kind, d, u, road }. two: with the road's name, on two lines. */

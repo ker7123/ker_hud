@@ -2,21 +2,12 @@
 @font-face{font-family:SE;font-weight:900;src:url(../fonts/se-Black.woff2)}@font-face{font-family:SE;font-weight:800;src:url(../fonts/se-ExtraBold.woff2)}@font-face{font-family:Pre;font-weight:700;src:url(../fonts/Pretendard-Bold.woff2)}
 body{margin:0;background:#20242b;font-family:Pre;font-weight:700;color:#eef2f7;width:1124px;padding:26px 50px 40px}h1{font-size:26px;margin:0 0 6px}p{margin:0 0 14px;font-size:16px;color:#a9b4c2}canvas{width:1124px;height:560px;display:block;margin-bottom:28px}</style>
 <h1>스포츠 배치 확정</h1><p>① SPORT</p><canvas id="a" width="2248" height="1120"></canvas><p>② SPORT+ 레드존, 구간단속 초과와 다음다음 안내까지 모든 자리가 찬 경우</p><canvas id="d" width="2248" height="1120"></canvas><p>③ 자리 이름. 초록 점선은 순정 ACC 자리, 노란 점선은 순정 표지 자리</p><canvas id="b" width="2248" height="1120"></canvas>
-<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="../features/navparts.js"></script><script src="../features/camparts.js"></script><script src="layout.js"></script><script src="../features/roadparts.js"></script><script src="../features/rpmparts.js"></script><script>
+<script src="../parts/parts.js"></script><script src="../scene4base.js"></script><script src="../scene4.js"></script><script src="../scene5.js"></script><script src="../features/navparts.js"></script><script src="../features/camparts.js"></script><script src="../features/lightparts.js"></script><script src="../features/laneparts.js"></script><script src="../features/signparts.js"></script><script src="layout.js"></script><script src="../features/roadparts.js"></script><script src="../features/rpmparts.js"></script><script src="../features/forceparts.js"></script><script>
 const S = { rpm: 3.2, gear: 'S4', mode: 'SPORT', tq: 41.8, ps: 187 }, P = { rpm: 6.7, gear: 'M3', mode: 'SPORT+', road: ROADACC, tq: 39.8, ps: 372 };
-/** Torque and power under the car: two long bars, no live figures; ker_cluster's units and scales (60 kg.m, 400 PS). */
-function force(c, o) {
-  [[o.tq, 60, 'kg.m', '토크', 192], [o.ps, 400, 'PS', '마력', 234]].forEach(([v, max, u, k, y]) => { const x = 280, w = 184, h = 14, f = v / max;
-    const bar = (a, b, yy, hh, col) => { const s0 = (yy - y) * .436, s1 = (yy + hh - y) * .436; poly(c, [[x + w * a + s0, yy], [x + w * b + s0, yy], [x + w * b + s1, yy + hh], [x + w * a + s1, yy + hh]], col); }, g = c.createLinearGradient(x, 0, x + w * f, 0); whiteFill(g);
-    bar(0, 1, y, h, TRACK); bar(0, f, y, h, g); [.25, .5, .75].forEach((q) => bar(q - .004, q + .004, y, h, TICK)); bar(0, 1, y + h + 1.5, 3, '#e4e4e4'); { const p = x + w * f, s0 = -3 * .436, s1 = (h + 3) * .436; needle(c, [[p - 1.1 + s0, y - 3], [p + 1.1 + s0, y - 3], [p + 1.1 + s1, y + h + 3], [p - 1.1 + s1, y + h + 3]], WGLOW); }
-    [.25, .5, .75, 1].forEach((q) => txt(c, String(max * q), x + w * q + 9, y + 31, 13, GREY, { a: 'center' }));
-    txt(c, k, 240, y + 12, 15, COL.white, { ko: 1 }); txt(c, u, 240, y + 30, 13, GREY); });
-}
-function screenOf(c, car, o, cam, next) { roadCar(c, car, 12, 176, 53, o.road || ROAD); left(c, cam, next, NAVRED); rpm(c, o); force(c, o); speed(c); }
 function own(c, box, sl) {
   sl((y) => rx(-1.5, y), (y) => rx(1.5, y), 28, 176, '#ff6b6b'); txt(c, '도로', C0 - 13, 60, 13, '#ff6b6b', { ko: 1 }); box(C0 - 29, 112, 58, 58, '#ff6b6b'); txt(c, '내 차', C0 - 14, 146, 13, '#ffffff', { ko: 1 });
-  [[187, '토크'], [229, '마력']].forEach(([y, n]) => { sl(() => 236, (q) => gaugeX(q) - 21, y, y + 39, '#ff9a4a'); txt(c, n, 350, y + 17, 13, '#ff9a4a', { ko: 1 }); });
-  sl((y) => gaugeX(y) - 19, (y) => gaugeX(y) + 21, 12, 264, '#7fb2ff'); txt(c, 'RPM', 497, 126, 14, '#7fb2ff'); box(477, 10, 78, 62, '#7fb2ff', '기어·모드', 490, 88);
+  [[187, '토크', 258], [229, '마력', 298]].forEach(([y, n, w]) => { box(232, y, w, 39, '#ff9a4a'); txt(c, n, 350, y + 17, 13, '#ff9a4a', { ko: 1 }); });
+  sl((y) => rx(1.62, y), (y) => (y < 99 ? rx(2.085, y) + 40 : 556), 58, 222, '#7fb2ff'); txt(c, 'RPM', 505, 124, 14, '#7fb2ff'); box(477, 10, 78, 62, '#7fb2ff', '기어·모드', 490, 88);
 }
 show([['a', (c, k) => screenOf(c, k, S, CAM)], ['d', (c, k) => screenOf(c, k, P, ZONE, NEXT)], ['b', (c, k) => { screenOf(c, k, S, CAM); names(c, (box, sl) => own(c, box, sl)); }]]);
 </script>
