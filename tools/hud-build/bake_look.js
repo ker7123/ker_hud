@@ -50,12 +50,13 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
         part.real_c = [396, 44, 166, 172, (c) => { road('c'); ecoTicks(c); }]; part.real_s = [226, 184, 300, 90, (c) => { road('s'); forceTicks(c); }];
         part.mode_s = [452, 50, 104, 22, (c) => txt(c, 'SPORT', R, 66, 15, GREY, { a: 'right' })]; part.mode_p = [452, 50, 104, 22, (c) => txt(c, 'SPORT+', R, 66, 15, GREY, { a: 'right' })];
         part.degc = [148, 202, 28, 20, (c) => txt(c, '°C', 172, 218, 13, GREY, { a: 'right' })]; part.tri = [0, 0, 11, 12, (c) => poly(c, [[1, 6], [10, 1], [10, 11]], GREY)];
+        ['c', 's'].forEach((m) => [['on', { on: 1 }, 4], ['over', { on: 1, over: 1 }, 4], ['wait', { on: 0 }, 1]].forEach(([n, a, top]) => { for (let g = 1; g <= top; g++) part[`gap_${n}${g}_${m}`] = [300, m === 'c' ? 92 : 70, 72, 54, (c) => { road(m); accRoad(c, { set: '', gap: g, ...a }); }]; }));
         const W = 1128, at = {}, shelves = []; let x = 0, y = 0, row = 0;
         Object.keys(part).forEach((k) => { const q = part[k]; if (x + q[2] > W) { x = 0; y += row + 2; row = 0; } at[k] = { x, y, w: q[2], h: q[3], to: [q[0], q[1]] }; shelves.push([k, box(q[2], q[3], (c) => { c.translate(-q[0], -q[1]); q[4](c); })]); x += q[2] + 2; row = Math.max(row, q[3]); });
         const H = y + row, all = new Uint8Array(W * H * 4); shelves.forEach(([k, d]) => { const a = at[k]; for (let j = 0; j < a.h; j++) all.set(d.subarray(j * a.w * 4, (j + 1) * a.w * 4), ((a.y + j) * W + a.x) * 4); });
         // the numbers that change: coverage glyphs at the size they are drawn
         const fonts = {};
-        [['nav', 35, '0123456789'], ['cam', 24, '0123456789'], ['eco', 28, '0123456789.—'], ['gear', 44, 'SMDPRN123456789'], ['clock', 21, '0123456789:'], ['out', 20, '0123456789.-', 800], ['avg', 16, 'Ø0123456789.', 800]].forEach(([k, sz, chars, thin]) => {
+        [['nav', 35, '0123456789'], ['cam', 24, '0123456789'], ['eco', 28, '0123456789.—'], ['gear', 44, 'SMDPRN123456789'], ['clock', 21, '0123456789:'], ['out', 20, '0123456789.-', 800], ['avg', 16, 'Ø0123456789.', 800], ['acc', 20.5, '0123456789']].forEach(([k, sz, chars, thin]) => {
             const m = cv(8, 8).getContext('2d'), P = 4, asc = Math.ceil(sz * .95), line = asc + Math.ceil(sz * .35); m.font = `${thin || 900} ${sz * 16}px SE`;
             fonts[k] = { line, ascent: asc, glyphs: Array.from(chars).map((ch) => {
                 const adv = m.measureText(ch).width / 16 + (ch === 'Ø' ? 4 : 0), w = Math.ceil(adv) + 2 * P, d = box(w, line, (c) => txt(c, ch, P, asc, sz, '#fff', { b: !thin })); let a = w, b = line, e = -1, f = -1;
