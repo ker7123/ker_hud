@@ -67,7 +67,7 @@ function naver(on) {
     f.on('message', (m) => {
         if (feed !== f) return; if (m.stats) { const s = guideStats = m.stats; if (s.error !== told) { told = s.error; log('naver: ' + (told || 'screens come again')); } if (s.shots === 1 || s.shots % 100 === 0) log('naver: ' + JSON.stringify(s)); }
         if (m.guide === undefined || !hud) return; const g = m.guide, was = guiding; guiding = !!g; if (was !== guiding) log('naver: guidance ' + (guiding ? 'on' : 'gone'));
-        if (g) ['block', 'lanes'].forEach((k) => { if (g[k]) g[k] = Buffer.from(g[k], 'base64'); }); hud.guide(g);
+        if (g) ['block', 'lanes', 'sign'].forEach((k) => { if (g[k]) g[k] = Buffer.from(g[k], 'base64'); }); hud.guide(g);
     });
     f.on('exit', (c) => { if (feed !== f) return; feed = null; guiding = false; if (hud) hud.guide(null); log('naver: ended (' + c + ')'); });
 }

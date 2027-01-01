@@ -214,16 +214,16 @@ function build(cr, A, load, text, log, says) {
         else { give(gauge, 'u_f', [rpmY(clamp(F.rpm / 1000, 0, 7.5)), 0, 0]); give(tq, 'u_f', [clamp(F.tq / 60, 0, 1), 0, 0]); give(ps, 'u_f', [clamp(F.ps / 400, 0, 1), 0, 0]); revs(F.rpm / 1000); }
         gauges(dt); if (s && s.uncork) s.uncork();
     }
-    /* ---- guidance read off the centre screen (naver-feed.js): its pictures come ready made, one for the turn, camera and next turn, one for the lanes; only the gauges are drawn here */
-    const G = { now: null, at: 0, a: null, b: null }, NAVFULL = 500, CAMFULL = 600;      // m: the gauges' full length, as in the mock-up
-    function guide(n) {      // n: null = nothing to show; { block, lanes: pixels, '' = none, undefined = as before; turn, cam, zone: metres left; zoneFull; over }
+    /* ---- guidance read off the centre screen (naver-feed.js): its pictures come ready made, one for the turn, camera and next turn, one for the lanes, one for the speed limit (Naver's, not BMW's: the user's choice); only the gauges are drawn here */
+    const G = { now: null, at: 0, a: null, b: null, c: null }, NAVFULL = 500, CAMFULL = 600;      // m: the gauges' full length, as in the mock-up
+    function guide(n) {      // n: null = nothing to show; { block, lanes, sign: pixels, '' = none, undefined = as before; turn, cam, zone: metres left; zoneFull; over }
         const place = (k, px, box) => {
             if (px === undefined) return; if (!px) { if (G[k]) seenIf(G[k].l, false); return; }
-            if (!G[k]) { const t = cr.asset({ target: T, format: 'rgba8', w: box.w, h: box.h, sampling: 'nearest' }), l = only(add(k === 'a' ? 'cs' : 'c', layer(PIC, box.x, box.y, box.w, box.h, 1))); cr.pixels(t, null, px); cr.uniform(l.ref, 'u_t', [1, 1, 1]); cr.uniform(l.ref, 'u_uv', [0, 0, 1, 1]); cr.bind(l.ref, 'u_s', t); l.on = false; G[k] = { l: l, t: t }; } else cr.pixels(G[k].t, null, px);
+            if (!G[k]) { const t = cr.asset({ target: T, format: 'rgba8', w: box.w, h: box.h, sampling: 'nearest' }), l = only(add(k === 'b' ? 'c' : 'cs', layer(PIC, box.x, box.y, box.w, box.h, 1))); cr.pixels(t, null, px); cr.uniform(l.ref, 'u_t', [1, 1, 1]); cr.uniform(l.ref, 'u_uv', [0, 0, 1, 1]); cr.bind(l.ref, 'u_s', t); l.on = false; G[k] = { l: l, t: t }; } else cr.pixels(G[k].t, null, px);
             seenIf(G[k].l, true);
         };
-        if (!n) { if (G.now) { G.now = null; place('a', ''); place('b', ''); gauges(0); } return; }
-        place('a', n.block, { x: 0, y: 0, w: 240, h: 184 }); place('b', n.lanes, { x: 228, y: 224, w: 216, h: 48 }); G.now = n; G.at = Date.now(); G.gone = 0; gauges(0);
+        if (!n) { if (G.now) { G.now = null; place('a', ''); place('b', ''); place('c', ''); gauges(0); } return; }
+        place('a', n.block, { x: 0, y: 0, w: 240, h: 184 }); place('b', n.lanes, { x: 228, y: 224, w: 216, h: 48 }); place('c', n.sign, { x: 38, y: 224, w: 48, h: 48 }); const o = G.now; if (!o || o.turn !== n.turn || o.cam !== n.cam || o.zone !== n.zone) G.gone = 0; G.now = n; gauges(0);      // the same figures again: the gauge has gone on meanwhile and stays there
     }
     /** The gauges go on by the speed between two screens, at most 2 s. */
     function gauges(dt) {

@@ -8,25 +8,26 @@ const ENV = process.env, DIR = ENV.KER_HUD_SHM || '/dev/shm/ker-hud', GRABBER = 
 const EVERY = +ENV.KER_HUD_NAVER_EVERY || 500, IDLE = Math.max(EVERY, 2000), HOLD = +ENV.KER_HUD_NAVER_HOLD || 3000;      // ms between two screens; without guidance; how long the last reading stays when nothing can be read
 const draw = D.build(JSON.parse(fs.readFileSync(path.join(__dirname, 'nav.json'), 'utf8')), zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'nav.rgba.gz'))));
 const st = { shots: 0, failed: 0, read: 0, grabMs: 0, readMs: 0, error: '' };
-let car = { mode: 'c', v: 0 }, seenAt = 0, shown = false, last = null, doubt = '', keyA = '', keyB = '', zoneFull = 0;
+let car = { mode: 'c', v: 0 }, seenAt = 0, shown = false, last = null, doubt = '', keyA = '', keyB = '', keyC = '', zoneFull = 0;
 process.on('message', (m) => { if (m && m.mode) car = m; }); process.on('disconnect', () => { drop(); process.exit(0); });
 function drop() { try { fs.unlinkSync(RAW); } catch (e) {} }
 
 /** A distance that jumps is believed only when the next screen says the same: null = wait for it. */
 function sure(r) {
     const t = Date.now(), dt = last ? (t - last.t) / 1000 : 0, way = car.v / 3.6 * dt, far = (r.zone && r.zone.left) || (r.camera && r.camera.dist) || null, sane = (was, now, same) => was === null || now === null ? was === now : same && now <= was + 30 && now >= was - 2 * way - (was >= 1000 ? 150 : 60);
-    const x = { t: t, icon: r.turn && r.turn.icon, turn: r.turn ? r.turn.dist : null, far: far }, ok = last && dt < 5 && sane(last.turn, x.turn, last.icon === x.icon) && sane(last.far, x.far, true), id = [x.icon, x.turn === null ? '' : Math.round(x.turn / 100), far === null ? '' : Math.round(far / 100)].join();
-    const near = (a, b) => { const p = a.split(','), q = b.split(','); return p[0] === q[0] && [1, 2].every((i) => (p[i] === '') === (q[i] === '') && Math.abs(p[i] - q[i]) <= 1); };
+    const x = { t: t, icon: r.turn && r.turn.icon, limit: r.limit, turn: r.turn ? r.turn.dist : null, far: far }, ok = last && dt < 5 && last.limit === x.limit && sane(last.turn, x.turn, last.icon === x.icon) && sane(last.far, x.far, true), id = [x.icon, x.turn === null ? '' : Math.round(x.turn / 100), far === null ? '' : Math.round(far / 100), r.limit].join();
+    const near = (a, b) => { const p = a.split(','), q = b.split(','); return p[0] === q[0] && p[3] === q[3] && [1, 2].every((i) => (p[i] === '') === (q[i] === '') && Math.abs(p[i] - q[i]) <= 1); };
     if (ok || (doubt && near(doubt, id))) { last = x; doubt = ''; return true; } doubt = id; return false;
 }
 function tell(r, buf) {
-    if (!r) { if (shown && Date.now() - seenAt > HOLD) { shown = false; last = null; keyA = keyB = ''; process.send({ guide: null, stats: st }); } return; }
+    if (!r) { if (shown && Date.now() - seenAt > HOLD) { shown = false; last = null; keyA = keyB = keyC = ''; process.send({ guide: null, stats: st }); } return; }
     st.read++; if (!sure(r)) return; seenAt = Date.now(); shown = true;
     const left = r.zone ? r.zone.left : null; if (left === null) zoneFull = 0; else zoneFull = Math.max(zoneFull, left);
     const limit = r.limit, over = limit !== null && (r.zone ? r.zone.avg !== null && r.zone.avg > limit : !!r.camera && car.v > limit), g = { turn: r.turn ? r.turn.dist : null, cam: r.camera ? r.camera.dist : null, zone: left, zoneFull: zoneFull, over: over, limit: limit };
     r.cuts = D.cuts(buf, r); const sum = (q) => { let h = 0; if (q) for (let i = 3; i < q.rgba.length; i += 28) h = (h * 31 + q.rgba[i]) | 0; return h; };
     const a = JSON.stringify([car.mode, over, r.turn && [r.turn.icon, r.turn.dist], r.next && [r.next.icon, r.next.dist], r.camera, r.zone && [r.zone.avg, left], sum(r.cuts.road), sum(r.cuts.icon), sum(r.cuts.next)]), b = car.mode === 'c' && r.lanes ? JSON.stringify(r.lanes.map((l) => [l.main, l.also, l.go])) : '';
     if (a !== keyA) { keyA = a; g.block = r.turn || r.camera || r.zone ? draw.block(r, car.mode, over).toString('base64') : ''; } if (b !== keyB) { keyB = b; g.lanes = b ? draw.lanes(r.lanes).toString('base64') : ''; }
+    const fast = limit !== null && car.v > limit, c = limit === null ? '' : limit + ',' + fast; if (c !== keyC) { keyC = c; g.sign = c ? draw.sign(limit, fast).toString('base64') : ''; }
     process.send({ guide: g, stats: st });
 }
 function shot() {

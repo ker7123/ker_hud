@@ -16,4 +16,6 @@ function card(o) {
     draw('icon', o.icon, 168, S - 106, 42, WHITE); write(o.dist, 245, S - 101, 36); draw('icon', o.next, 172, S + 24, 30, WHITE); write(o.nextDist, 228, S + 26, 26);
     draw('lane', 'S', 300, S - 185, 36, DIM); draw('lane', 'S', 340, S - 185, 36, WHITE); write('456m', 378, S - 178, 23); return b;
 }
-module.exports = { map: map, card: card, fill: fill, WHITE: WHITE, S: S, empty: b };
+/** the plain speed sign: a red ring 80 across, its figures black */
+function sign(v) { const X = 1127, Y = 256; for (let y = -40; y <= 40; y++) for (let x = -40; x <= 40; x++) { const d = Math.hypot(x, y); if (d <= 40) px(X + x, Y + y, d > 33 ? [235, 20, 40] : WHITE); } let x = X - 21; String(v).split('').forEach((c) => { x = draw('bold', c, x, Y - 13, 26, [10, 10, 10]) + 3; }); return b; }
+module.exports = { sign: sign, map: map, card: card, fill: fill, WHITE: WHITE, S: S, empty: b };
