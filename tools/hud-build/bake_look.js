@@ -13,7 +13,7 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
     fs.writeFileSync(path.join(OUT, 'look.html'), html); await p.goto(url.pathToFileURL(path.join(OUT, 'look.html')).href);
     const r = await p.evaluate(async () => {
         await Promise.all(['900 20px SE', '800 20px SE', '700 20px Pre'].map((f) => document.fonts.load(f, '가A1'))); await document.fonts.ready;
-        const own = await load('../parts/own.png'), K = 8, b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
+        const own = await load('../parts/own.png'); await loadCars(); const K = 8, b64 = (u) => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
         /** draw(c) at K times the size, each HUD pixel the mean of its K x K: straight alpha RGBA */
         const box = (w, h, draw) => {
             const q = cv(w * K, h * K), c = q.getContext('2d', { willReadFrequently: true }); c.scale(K, K); draw(c); const d = c.getImageData(0, 0, w * K, h * K).data, o = new Uint8Array(w * h * 4);
@@ -21,15 +21,19 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
             return o;
         };
         const MODE = { c: { cw: 64, top: 50, bot: 216, nav: NAVBLUE }, s: { cw: 53, top: 12, bot: 176, nav: NAVRED } }, road = (m) => setRoad(MODE[m].cw, MODE[m].bot - 8);
-        const both = (c, m) => { road(m); navSign(c, 'left', MODE[m].nav); txt(c, NAV_ROAD, 114, 35, 27, COL.white, { ko: 1 }); clockRow(c); accRoad(c, { set: '110', gap: 3, on: 1 }); };
+        const both = (c, m) => { road(m); navSign(c, 'left', MODE[m].nav); txt(c, NAV_ROAD, 114, 35, 27, COL.white, { ko: 1 }); clockRow(c); };
         // a still's name: [x, y, w, h (HUD px of the visible part), draw]
         const part = {
             c: [0, 0, 562, 280, (c) => { both(c, 'c'); laneGuide(c, LANES); const E = ECOBAR, Y = (v) => E.y0 + (E.y1 - E.y0) * v / 75; [0, 15, 30, 45].forEach((n) => txt(c, String(n), rx(E.line[1], Y(n)) + 15, Y(n) + 5, 13, GREY));
                 { const y = Y(12.5), x = rx(E.line[1], y) + 3; poly(c, [[x, y], [x + 9, y - 5], [x + 9, y + 5]], GREY); } txt(c, 'km/L', R, 57, 13, GREY, { a: 'right' }); txt(c, 'Ø 12.5', R, 86, 16, GREY, { a: 'right' }); }],
             s: [0, 0, 562, 280, (c) => { both(c, 's'); txt(c, 'SPORT', R, 66, 15, GREY, { a: 'right' }); const X = (f, y) => C0 + (287 + 172 * f - C0) * (y - V) / (192 - V);
-                [[60, 'kg.m', '토크', 192], [400, 'PS', '마력', 234]].forEach(([max, u, k, y]) => { [.25, .5, .75, 1].forEach((q) => txt(c, String(max * q), X(q, y + 26), y + 31, 13, GREY, { a: 'center' })); txt(c, k, 236, y + 12, 15, COL.white, { ko: 1 }); txt(c, u, 236, y + 30, 13, GREY); }); }],
+                [[60, '토크', 192], [400, '마력', 234]].forEach(([max, k, y]) => { [.25, .5, .75, 1].forEach((q) => txt(c, String(max * q), X(q, y + 26), y + 31, 13, GREY, { a: 'center' })); txt(c, k, 234, y + 14, 15.5, COL.white, { ko: 1 }); }); }],
         };
         ['c', 's'].forEach((m) => { const { cw, bot } = MODE[m]; part['own_' + m] = [C0 - 34, bot - 75, 68, 70, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(own, C0 - cw / 2, bot - 8 - cw * 1.0125 - .2, cw, cw * 1.0125); }]; });
+        // cruise control on the road, and the same above a near car (its cell's bottom is 2 px under the corners' top): working, driver accelerates, waiting
+        ['c', 's'].forEach((m) => [['on', { on: 1 }], ['over', { on: 1, over: 1 }], ['wait', { on: 0 }]].forEach(([n, a]) => { const o = { set: '110', gap: 3, ...a }, y = m === 'c' ? 92 : 70; part[`acc_${n}_${m}`] = [300, y, 72, 54, (c) => { road(m); accRoad(c, o); }]; if (n !== 'wait') part[`top_${n}_${m}`] = [C0 - 50, 50, 100, 52, (c) => { road(m); accAbove(c, o, 100); }]; }));
+        // hands on the wheel: over our car, and beside our lane
+        [1, 2].forEach((n) => { part['hands_' + n] = [C0 - 122, 114, 244, 112, (c) => { road('c'); handsOn(c, n, 216, 64); }]; part['lane_' + n] = [214, 54, 244, 124, (c) => { road('c'); handsLane(c, n, 50, 216); }]; });
         ['r', 'rl', 'a', 'g', 'gl'].forEach((st) => { part['light_' + st] = [276, 1, 120, 50, (c) => lightSign(c, st)]; });
         part.cam_0 = [4, 94, 50, 40, (c) => camSign(c, 12, 104, CAMOK)]; part.cam_1 = [4, 94, 50, 40, (c) => camSign(c, 12, 104, CAMOVER)];
         part.sign_0 = [38, 224, 48, 48, (c) => limitSign(c, '100', false)]; part.sign_1 = [38, 224, 48, 48, (c) => limitSign(c, '100', true)];

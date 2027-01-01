@@ -3,7 +3,7 @@ body{margin:0;background:#20242b;color:#eef2f7;font:600 15px/1.5 "Malgun Gothic"
 #s{position:relative;overflow:hidden;width:100%;aspect-ratio:562/280;background:#000}#s.day{background:linear-gradient(#8d949b,#6f7479 35%,#55585c)}#s canvas{position:absolute;width:142.349%;left:-21.174%;top:-35.714%;height:auto}#s.day canvas{mix-blend-mode:plus-lighter;opacity:.85}#s.all{aspect-ratio:800/480}#s.all canvas{width:100%;left:0;top:0}
 nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}button{font:inherit;color:inherit;background:#343a44;border:1px solid #4b5360;border-radius:8px;padding:8px 14px;cursor:pointer}button[aria-pressed=true]{background:#eef2f7;color:#14171c}button:focus-visible{outline:3px solid #58b4ff;outline-offset:2px}</style>
 <main><h1>HUD 시험판 미리보기</h1><p>가짜 값으로 24초를 반복합니다. 차에서 쓸 화면 코드와 그림 그대로입니다.</p><div id="s"><canvas id="c" width="800" height="480"></canvas></div>
-<nav id="n"><button data-p="ca">컴포트</button><button data-p="sa">스포츠</button><button data-p="grid">가장자리 시험</button><button data-t="b">25ms 방식</button><button data-t="day">낮 (대략)</button></nav><p id="i"></p></main>
+<nav id="n"><button data-p="ca">컴포트</button><button data-p="sa">스포츠</button><button data-p="wa">경고</button><button data-p="grid">가장자리 시험</button><button data-t="b">25ms 방식</button><button data-t="day">낮 (대략)</button></nav><p id="i"></p></main>
 <script>/*EMU*/</script><script>/*VIEW*/</script><script>/*DATA*/
 (async () => {
   const img = {}; for (const k of Object.keys(PICS)) { const i = new Image(); i.src = PICS[k]; await i.decode(); img[k] = i; }

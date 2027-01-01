@@ -3,7 +3,7 @@
 /**
  * control - the "HUD test" app's client of ker-hud's control socket.
  *
- *   app     -> service  {"cmd":"status"} | {"cmd":"page","page":"off|grid|ca|cb|sa|sb"}
+ *   app     -> service  {"cmd":"status"} | {"cmd":"page","page":"off|grid|ca|cb|sa|sb|wa|wb"}
  *   service -> app      {"ev":"status", version, page, live, renderer, hud, reason, refused, parked, late, cpu, offIn, upSec}
  *                       (on connect, after each change and every second)
  *
@@ -134,7 +134,7 @@ class LineSocket extends EventEmitter {
     }
 }
 
-const NAMES = { off: '꺼짐', grid: '가장자리 시험', ca: '컴포트 A', cb: '컴포트 B', sa: '스포츠 A', sb: '스포츠 B' };
+const NAMES = { off: '꺼짐', grid: '가장자리 시험', ca: '컴포트 A', cb: '컴포트 B', sa: '스포츠 A', sb: '스포츠 B', wa: '경고 A', wb: '경고 B' };
 
 class HudControl extends EventEmitter {
     /* options: ctlPath, retryMs, log ({info, warn}). Emits 'change'. */

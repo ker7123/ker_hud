@@ -1,6 +1,6 @@
 {
   "name": "ker_hud_toggle",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Switches the HUD frame test (ker-hud) from the centre screen",
   "private": false,
   "main": "javascript/runner.js",
