@@ -22,6 +22,8 @@ const SIGNS = {
   roundleft: { name: '회전교차로 왼쪽', path: 'M64 88V54A17.5 17.5 0 0 0 46.5 36.5H31', tip: [12, 36.5], dir: 180, lw: 13, hw: 19, len: 21, ring: [46.5, 54, 17.5, 0, Math.PI * 1.5] },
   under: { name: '지하차도', path: 'M46.5 88V37', tip: [MX, 12], dir: 90, bar: 'over' },
   above: { name: '고가도로', path: 'M46.5 88V37', tip: [MX, 12], dir: 90, bar: 'under' },
+  split: { name: '분기 (어느 쪽이든)', path: 'M46.5 88V80Q46.5 70 37 64Q28.5 58 28.5 47V31', tip: [28.5, 12], dir: 90, lw: 13, hw: 16.5, len: 21, twin: 1 },
+  tunnel: { name: '터널', path: 'M46.5 88V56', tip: [MX, 33], dir: 90, lw: 16, hw: 20, len: 23, arch: 1 },
   goal: { name: '목적지', pin: 1 },
   forkright: { name: '갈림길 오른쪽', path: 'M30 88V74C30 56 59 58 59 40V37', tip: [59, 12], dir: 90, side: [28, 14] },
 };
@@ -61,10 +63,11 @@ function navSign(c, kind, P, no) {
   }
   if (s.side) { c.strokeStyle = DIM; c.lineWidth = 11; c.lineCap = 'butt'; c.beginPath(); c.moveTo(s.side[0], 80); c.lineTo(s.side[0], s.side[1]); c.stroke(); }
   if (s.ring) { c.strokeStyle = DIM; c.lineWidth = lw; c.beginPath(); c.arc(...s.ring); c.stroke(); }
+  if (s.arch) { c.strokeStyle = DIM; c.lineWidth = 9; c.lineCap = 'butt'; c.beginPath(); c.moveTo(16.5, 88); c.lineTo(16.5, 46.5); c.arc(MX, 46.5, 30, Math.PI, 0); c.lineTo(76.5, 88); c.stroke(); c.strokeStyle = '#8fa3bf'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(12.9, 88); c.lineTo(12.9, 46.5); c.arc(MX, 46.5, 33.6, Math.PI, 0); c.lineTo(80.1, 88); c.stroke(); }
   const bar = () => { c.fillStyle = '#000'; c.fillRect(12, 52, 69, 21); c.fillStyle = DIM; c.fillRect(12, 55, 69, 15); c.fillStyle = '#8fa3bf'; c.fillRect(12, 55, 69, 1.8); c.fillRect(12, 68.2, 69, 1.8); };
   if (s.bar === 'under') { bar(); c.fillStyle = '#000'; c.fillRect(MX - 13, 50, 26, 25); }
   const a = s.dir * Math.PI / 180, ux = Math.cos(a), uy = -Math.sin(a), hw = s.hw || 25.5, len = s.len || 27, at = (t, n) => [s.tip[0] - ux * t - uy * n, s.tip[1] - uy * t + ux * n], x0 = +s.path.match(/M([\d.]+)/)[1], round = lw > 15 ? 5 : 3.5;
-  const fill = (q) => { q.lineCap = 'butt'; q.lineWidth = lw; q.stroke(new Path2D(s.path)); q.lineJoin = 'round'; q.lineWidth = 6; q.beginPath(); [at(3.6, 0), at(len - 3, hw - 3), at(len - 3, 3 - hw)].forEach((v, i) => (i ? q.lineTo(...v) : q.moveTo(...v))); q.closePath(); q.fill(); q.stroke(); };
+  const one = (q) => { q.lineCap = 'butt'; q.lineWidth = lw; q.stroke(new Path2D(s.path)); q.lineJoin = 'round'; q.lineWidth = 6; q.beginPath(); [at(3.6, 0), at(len - 3, hw - 3), at(len - 3, 3 - hw)].forEach((v, i) => (i ? q.lineTo(...v) : q.moveTo(...v))); q.closePath(); q.fill(); q.stroke(); }, fill = s.twin ? (q) => { q.save(); one(q); q.translate(2 * MX, 0); q.scale(-1, 1); one(q); q.restore(); } : one;
   put(softShape(id, k, fill, P, [x0, 92, ...s.tip], RUN * (lw > 15 ? 1 : .85), [...at(len, 0), id === 'uturn' ? 15.5 : 99, round]));
   if (s.bar === 'over') bar();
   if (s.ring && no) txt(c, no, MX - 1.5, 60, 14, '#ffffff', { b: 1, a: 'center' });
