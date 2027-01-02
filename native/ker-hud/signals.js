@@ -8,17 +8,19 @@ const CATALOG = process.env.KER_HUD_CATALOG || '/etc/oap/someip/someip-interface
 const SOMEIP_NODE = process.env.KER_HUD_SOMEIP || '/usr/lib/someip.node';
 const RETRY_MS = 60000;
 
+/** BMW's own generator of interface configs, out of the main app */
+function loadGenerator() {
+    const text = fs.readFileSync('/usr/lib/oap-mainapp/src/AppManagement/AppManagement.js', 'utf8');
+    const m = /"someip-interfaces-generator\/IFConfigGenerator(?:\.js)?":(\d+)/.exec(text);
+    const tail = /,\{\},\[\d+\]\)\s*;?\s*$/;
+    if (!m || !tail.test(text)) throw new Error('generator not found');
+    return new Function('require', 'return ' + text.replace(tail, ',{},[])'))(require)(m[1]);
+}
+
 function start(WANT, log) {
     let someip = null, db = null, gen = null;
     try { someip = require(SOMEIP_NODE); } catch (e) { log('no someip.node: ' + e.message); return; }
     try { db = JSON.parse(fs.readFileSync(CATALOG, 'utf8')); } catch (e) { log('no catalog: ' + e.message); return; }
-    function loadGenerator() {
-        const text = fs.readFileSync('/usr/lib/oap-mainapp/src/AppManagement/AppManagement.js', 'utf8');
-        const m = /"someip-interfaces-generator\/IFConfigGenerator(?:\.js)?":(\d+)/.exec(text);
-        const tail = /,\{\},\[\d+\]\)\s*;?\s*$/;
-        if (!m || !tail.test(text)) throw new Error('generator not found');
-        return new Function('require', 'return ' + text.replace(tail, ',{},[])'))(require)(m[1]);
-    }
     function catalogEntry(id) {
         const I = db.interfaces || db;
         if (I[id]) return I[id];
@@ -80,4 +82,4 @@ function start(WANT, log) {
     WANT.forEach((w) => one(w, 0));
 }
 
-module.exports = { start: start };
+module.exports = { start: start, loadGenerator: loadGenerator, CATALOG: CATALOG, SOMEIP_NODE: SOMEIP_NODE };

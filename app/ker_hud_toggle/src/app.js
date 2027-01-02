@@ -3,19 +3,23 @@
 /**
  * ker_hud_toggle - "HUD test": one iDrive 7 (ID7) page that switches the frame test (ker-hud) between its
  * screens and off. Title, three status lines, one button a screen. The app connects the service's control
- * socket while its page is visible. Rows change TEXT and ENABLED state only, never visibility (ID7 caveat).
+ * socket while its page is visible. "khSound" turns the same rows into the sound page (the car's own warning
+ * sounds: listen, pick one for a warning) and khOff turns them back. Rows change TEXT and ENABLED state only, never visibility (ID7 caveat).
  */
 'use strict';
 
 const OnlineApp = require('oap-sdk/src/core/OnlineApp.js');
 const logging = require('oap-sdk/src/logging/logging');
-const { HudControl } = require('./control.js');
+const { HudControl, ROW_TEXT } = require('./control.js');
 
 const logger = logging.getSDKLogger();
 
 const STATE_NAME = 'ST_OnlineApps_KerHudToggle';
 const LINES = ['khState', 'khCar', 'khInfo'];
 const BUTTONS = { khOff: 'off', khLive: 'live', khComfortA: 'ca', khComfortB: 'cb', khSportA: 'sa', khSportB: 'sb', khWarnA: 'wa', khWarnB: 'wb', khGrid: 'grid' };   // button: ker-hud's page
+/* the sound page's buttons on the same rows; the row pressed to get there is the one that steps on */
+const SOUND_ROWS = { khOff: 'back', khSound: 'next', khLive: 'prev', khComfortA: 'again', khComfortB: 'stop', khSportA: 'warning', khSportB: 'pick' };
+const ROWS = ['khSound'].concat(Object.keys(BUTTONS));
 const PRESS_DEDUPE_MS = 400;
 
 /* RHMI event values arrive as booleans, or as 1/0 on some HMIs. */
@@ -94,13 +98,13 @@ class KerHudToggleApp extends OnlineApp {
         if (!this._state) {
             return Promise.reject(new Error(`uiDescription has no ${STATE_NAME}`));
         }
-        const names = LINES.concat(Object.keys(BUTTONS));
+        const names = LINES.concat(ROWS);
         names.forEach((name) => { this._components[name] = rhmi.getByName(name); });
         const missing = names.filter((name) => !this._components[name]);
         if (missing.length) {
             return Promise.reject(new Error(`uiDescription lacks ${missing.join(', ')}`));
         }
-        Object.keys(BUTTONS).forEach((name) => this._bind(name, () => this._control.ask(BUTTONS[name])));
+        ROWS.forEach((name) => this._bind(name, () => this._pressed(name)));
         // Presses also arrive as the application's raw 'userEvent'; both paths
         // land in _press, which drops a press delivered twice to one.
         rhmi.on('userEvent', (ev) => {
@@ -139,6 +143,20 @@ class KerHudToggleApp extends OnlineApp {
             logger.info(`page ready: ${names.length} components found`);
             this._render();
         });
+    }
+
+    /* What a row does depends on which of the two pages it shows. */
+    _pressed(name) {
+        const c = this._control;
+        if (c.sound.on) {
+            if (SOUND_ROWS[name]) {
+                c.sound.press(SOUND_ROWS[name]);
+            }
+        } else if (name === 'khSound') {
+            c.sound.enter();
+        } else {
+            c.ask(BUTTONS[name]);
+        }
     }
 
     _bind(name, handler) {
@@ -252,10 +270,14 @@ class KerHudToggleApp extends OnlineApp {
             return;
         }
         const c = this._control;
-        const texts = [c.stateText(), c.carText(), c.infoText()];
+        const texts = c.lines();
         LINES.forEach((name, i) => this._write(name, texts[i]));
         /* Never hide a button (ID7 caveat); disable it while the service is not there. */
-        Object.keys(BUTTONS).forEach((name) => this._setEnabled(name, c.connected()));
+        ROWS.forEach((name) => {
+            const what = c.sound.on ? SOUND_ROWS[name] : name;
+            this._write(name, c.sound.on ? c.sound.rowText(what) : ROW_TEXT[name]);
+            this._setEnabled(name, c.sound.on ? c.sound.can(what) : c.connected());
+        });
     }
 
     /* ---- shutdown ---- */
