@@ -118,15 +118,17 @@ function build(cr, A, load, text, log, says) {
         const r = cr.effect(Object.assign({ target: T, klass: 'content', z: z, x: OX + x, y: OY + y, w: w, h: h, fs: fs, blend: 'premultiplied', visible: false }, extra || {}));
         cr.uniform(r, 'u_r', [x, y, w, h]); cr.uniform(r, 'u_cam', [38, 0.76]); cr.uniform(r, 'u_al', [1]); return r;
     };
-    const sheet = asset('cars', 'etc2rgba', cars.sheet.w, cars.sheet.h, 'bilinear'), bits = asset('look', 'rgba8', look.w, look.h, 'nearest');
+    const sheet = asset('cars', 'etc2rgba', cars.sheet.w, cars.sheet.h, 'bilinear'), bits = asset('look', 'rgba8', look.w, look.h, 'nearest'), later = []; let demo = 0;
+    /** The made-up pages' pictures, sent when the first of those pages is asked for: the real page never needs their memory. */
+    const needDemo = () => { if (demo) return; demo = asset('demo', 'rgba8', look.demo.w, look.demo.h, 'nearest'); later.forEach((r) => cr.bind(r, 'u_s', demo)); };
     const L = [], M = [], S = {};   // L: every layer { ref, in: 'c' (COMFORT, warnings too) | 's' | 'w' (warnings only), on, back: steps back when it is urgent }; M: what moves { ref, in, name, v(t) }; S: signs that change their picture
     const add = (modes, r) => { const l = { ref: r, in: modes, on: true }; L.push(l); return l; };
     const move = (modes, l, name, v, more) => M.push(Object.assign({ ref: l.ref, in: modes, name: name, v: v }, more || {}));
-    const cam = (m) => look.cams[m], unit = (b) => [b.x / look.w, b.y / look.h, b.w / look.w, b.h / look.h];
+    const cam = (m) => look.cams[m], unit = (b) => { const q = b.demo ? look.demo : look; return [b.x / q.w, b.y / q.h, b.w / q.w, b.h / q.h]; };
     /** A still picture, or a sign with several (key: '' = its own name): swap(key) changes it, '' hides it. */
     function picture(modes, names, z) {
         const keys = Object.keys(names), b = AT[names[keys[0]]], l = add(modes, layer(PIC, b.to[0], b.to[1], b.w, b.h, z)); let now = null;
-        cr.uniform(l.ref, 'u_t', [1, 1, 1]); cr.bind(l.ref, 'u_s', bits);
+        cr.uniform(l.ref, 'u_t', [1, 1, 1]); if (b.demo) later.push(l.ref); else cr.bind(l.ref, 'u_s', bits);
         l.swap = (k) => { if (k === now) return; now = k; l.on = !!names[k]; if (l.on) cr.uniform(l.ref, 'u_uv', unit(AT[names[k]])); if (scene) show(l); };
         l.swap(keys[0]); return l;
     }
@@ -143,7 +145,7 @@ function build(cr, A, load, text, log, says) {
         cr.uniform(r, 'u_k', [c.w, c.h, c.ax, c.ay]); cr.uniform(r, 'u_q', [c.q, cars.sheet.w, cars.sheet.h]); cr.bind(r, 'u_s', sheet); l.live = true; if (key) move('cs', l, 'u_c', (t) => D(t)[key]); else l.only = true; return l;
     };
     const SPOT = { leftT: car('truck', 'truck', true, 200, 24, 140, 192, 2), rightT: car('truck', '', false, 332, 24, 140, 192, 2), left: car('side', 'left', true, 190, 24, 150, 192, 3), right: car('side', 'right', false, 332, 24, 150, 192, 3), lead: car('lead', 'lead', false, 296, 24, 80, 120, 4) };
-    const lock = real(add('cs', layer(LOCK, 266, 24, 140, 130, 5))); cr.bind(lock.ref, 'u_s', bits); cr.uniform(lock.ref, 'u_z', [look.w, look.h]); move('cs', lock, 'u_c', (t) => D(t).lead);
+    const lock = real(add('cs', layer(LOCK, 266, 24, 140, 130, 5))); cr.bind(lock.ref, 'u_s', bits); cr.uniform(lock.ref, 'u_z', [look.demo.w, look.demo.h]); later.push(lock.ref); move('cs', lock, 'u_c', (t) => D(t).lead);
     real(picture('c', { k: 'own_c' }, 6)); real(picture('s', { k: 'own_s' }, 6));
     const hands = (n) => { const l = picture('w', { k: 'hands_' + n }, 7); move('w', l, 'u_al', (t) => [D(t)['hands' + n]]); }; hands(1); hands(2);
 
@@ -286,6 +288,7 @@ function build(cr, A, load, text, log, says) {
         if (live === 'live') { wall.on = camBand.on = true; } halt(); live = want; const view = /^[csw][ab]$/.test(live);
         if (live === 'grid' && !gridSheet) { gridSheet = asset('grid', 'etc2rgba', 800, 480, 'nearest'); cr.bind(grid, 'u_s', gridSheet); }
         cr.set(grid, { visible: live === 'grid' }); cr.set(note, { visible: live === 'moving' });
+        if (view) needDemo();
         if (live === 'live') { setMode('l', says().mode === 'c' ? 'c' : 's'); startReal(); } else setMode(view ? live[0] : ''); if (view) { S.tag.swap(live[1]); start(live[1]); }
         log('page ' + live);
     }
