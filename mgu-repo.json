@@ -5,7 +5,7 @@
       "id": "ker-hud",
       "kind": "tool",
       "title": "HUD test (ker7123)",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "path": "native/ker-hud",
       "mguHmi": [
         "ID7"

@@ -1,7 +1,7 @@
 // Draws everything that does not move (one picture a mode), the signs that change and the glyphs of the changing numbers, all
 // with the approved mock-up's own functions (design/layout, design/features), and the edge test.
 //   node tools/hud-build/bake_look.js OUT_DIR        (Playwright; NODE_PATH=$(npm root -g) when it is installed globally)
-// OUT_DIR gets look.json (places, glyphs), look.rgba, look.png, grid-src.png (bake_cars.py turns it into grid.etc2).
+// OUT_DIR gets look.json (places, glyphs), look.rgba (the page with real values), demo.rgba (only the made-up pages), grid-src.png (bake_cars.py turns it into grid.etc2).
 'use strict';
 const fs = require('fs'), path = require('path'), url = require('url'), { chromium } = require('playwright');
 const OUT = path.resolve(process.argv[2]), DESIGN = path.join(__dirname, '..', '..', 'design');
@@ -51,9 +51,12 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
         part.mode_s = [452, 50, 104, 22, (c) => txt(c, 'SPORT', R, 66, 15, GREY, { a: 'right' })]; part.mode_p = [452, 50, 104, 22, (c) => txt(c, 'SPORT+', R, 66, 15, GREY, { a: 'right' })];
         part.degc = [148, 202, 28, 20, (c) => txt(c, '°C', 172, 218, 13, GREY, { a: 'right' })]; part.tri = [0, 0, 11, 12, (c) => poly(c, [[1, 6], [10, 1], [10, 11]], GREY)];
         ['c', 's'].forEach((m) => [['on', { on: 1 }, 4], ['over', { on: 1, over: 1 }, 4], ['wait', { on: 0 }, 1]].forEach(([n, a, top]) => { for (let g = 1; g <= top; g++) part[`gap_${n}${g}_${m}`] = [300, m === 'c' ? 92 : 70, 72, 54, (c) => { road(m); accRoad(c, { set: '', gap: g, ...a }); }]; }));
-        const W = 1128, at = {}, shelves = []; let x = 0, y = 0, row = 0;
-        Object.keys(part).forEach((k) => { const q = part[k]; if (x + q[2] > W) { x = 0; y += row + 2; row = 0; } at[k] = { x, y, w: q[2], h: q[3], to: [q[0], q[1]] }; shelves.push([k, box(q[2], q[3], (c) => { c.translate(-q[0], -q[1]); q[4](c); })]); x += q[2] + 2; row = Math.max(row, q[3]); });
+        // two sheets: what the page with real values needs (small: cluster-render's 16 MB are shared by all apps, and it counts these twice), and what only the made-up pages do
+        const sheetOf = (names, W) => { const at = {}, shelves = []; let x = 0, y = 0, row = 0;
+        names.forEach((k) => { const q = part[k]; if (x + q[2] > W) { x = 0; y += row + 2; row = 0; } at[k] = { x, y, w: q[2], h: q[3], to: [q[0], q[1]] }; shelves.push([k, box(q[2], q[3], (c) => { c.translate(-q[0], -q[1]); q[4](c); })]); x += q[2] + 2; row = Math.max(row, q[3]); });
         const H = y + row, all = new Uint8Array(W * H * 4); shelves.forEach(([k, d]) => { const a = at[k]; for (let j = 0; j < a.h; j++) all.set(d.subarray(j * a.w * 4, (j + 1) * a.w * 4), ((a.y + j) * W + a.x) * 4); });
+        return { W, H, at, all }; }, REAL = /^(own_|real_|mode_|gap_|bat_|n[01]_|degc$|tri$|moving$)/, tall = (a, b) => part[b][3] - part[a][3];
+        const one = sheetOf(Object.keys(part).filter((k) => REAL.test(k)).sort(tall), 480), two = sheetOf(Object.keys(part).filter((k) => !REAL.test(k)), 1128); Object.keys(two.at).forEach((k) => { two.at[k].demo = 1; });
         // the numbers that change: coverage glyphs at the size they are drawn
         const fonts = {};
         [['nav', 35, '0123456789'], ['cam', 24, '0123456789'], ['eco', 28, '0123456789.—'], ['gear', 44, 'SMDPRN123456789'], ['clock', 21, '0123456789:'], ['out', 20, '0123456789.-', 800], ['avg', 16, 'Ø0123456789.', 800], ['acc', 20.5, '0123456789']].forEach(([k, sz, chars, thin]) => {
@@ -71,10 +74,9 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
         txt(c, '가장 바깥에 보이는 색은?', 398, 62, 17, COL.white, { ko: 1, a: 'center' });
         E.forEach(([d, col, n], i) => { const x = 262 + (i % 3) * 90, y = 214 + (i / 3 | 0) * 22; c.fillStyle = col; c.fillRect(x, y - 11, 12, 12); txt(c, n + (d ? (d < 0 ? ' 밖 ' : ' 안 ') + Math.abs(d) : ' 0'), x + 17, y, 14, COL.white, { ko: 1 }); });
         const cams = {}; ['c', 's'].forEach((m) => { road(m); cams[m] = { V, F: CAMF, top: Math.max(MODE[m].top, V + 6), bot: MODE[m].bot }; });
-        const pic = cv(W, H), pc = pic.getContext('2d'), id = pc.createImageData(W, H); id.data.set(all); pc.putImageData(id, 0, 0);
-        return { W, H, at, fonts, cams, px: b64(all), png: pic.toDataURL('image/png'), grid: g.toDataURL('image/png') };
+        return { W: one.W, H: one.H, demo: { w: two.W, h: two.H }, at: Object.assign({}, one.at, two.at), fonts, cams, px: b64(one.all), px2: b64(two.all), grid: g.toDataURL('image/png') };
     });
     const png = (s) => Buffer.from(s.split(',')[1], 'base64');
-    fs.writeFileSync(path.join(OUT, 'look.json'), JSON.stringify({ w: r.W, h: r.H, at: r.at, cams: r.cams, fonts: r.fonts })); fs.writeFileSync(path.join(OUT, 'look.rgba'), Buffer.from(r.px, 'base64')); fs.writeFileSync(path.join(OUT, 'look.png'), png(r.png)); fs.writeFileSync(path.join(OUT, 'grid-src.png'), png(r.grid));
+    fs.writeFileSync(path.join(OUT, 'look.json'), JSON.stringify({ w: r.W, h: r.H, demo: r.demo, at: r.at, cams: r.cams, fonts: r.fonts })); fs.writeFileSync(path.join(OUT, 'look.rgba'), Buffer.from(r.px, 'base64')); fs.writeFileSync(path.join(OUT, 'demo.rgba'), Buffer.from(r.px2, 'base64')); fs.writeFileSync(path.join(OUT, 'grid-src.png'), png(r.grid));
     fs.unlinkSync(path.join(OUT, 'look.html')); console.log('look ' + r.W + 'x' + r.H, JSON.stringify(r.cams)); await b.close();
 })();

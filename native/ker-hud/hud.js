@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), net = require('net');
 
-const VERSION = '0.5.0';   // the same as component.json's: test/hud.test.js checks it
+const VERSION = '0.5.1';   // the same as component.json's: test/hud.test.js checks it
 const HERE = __dirname, ENV = process.env;
 const STATE = ENV.KER_HUD_STATE || '/var/opt/ker-hud', CR_DIR = ENV.KER_HUD_CR || '/var/opt/cluster-render/current', CTL = ENV.KER_HUD_CTL || '/dev/shm/ker-hud/ctl.sock';
 const OFF_MS = +ENV.KER_HUD_OFF_MS || 30 * 60000, FRESH_MS = 3000, GO = 3, STAND = 1, STAND_MS = 2000;      // km/h
@@ -31,10 +31,10 @@ let CR, textHelper = null;
 try { CR = require(path.join(CR_DIR, 'cluster_render_client.js')); } catch (e) { log('needs cluster-render installed: ' + e.message); process.exit(1); }
 try { textHelper = require(path.join(CR_DIR, 'cluster_render_text.js')); } catch (e) { log('no text helper: ' + e.message); }
 const view = require('./view.js'), car = require('./car.js').build(log), json = (n) => JSON.parse(fs.readFileSync(path.join(HERE, n), 'utf8'));
-const FILES = { cars: 'cars.etc2', look: 'look.rgba.gz', grid: 'grid.etc2' };
+const FILES = { cars: 'cars.etc2', look: 'look.rgba.gz', demo: 'demo.rgba.gz', grid: 'grid.etc2' };
 const load = (n) => { const d = fs.readFileSync(path.join(HERE, FILES[n])); return /\.gz$/.test(FILES[n]) ? zlib.gunzipSync(d) : d; };
 const cr = new CR.ClusterRender('ker_hud', ENV.KER_HUD_SOCKET || CR.DEFAULT_PATH || '/dev/shm/cluster-render/render.sock');
-let ready = false, hud = null, page = 'off', offAt = 0, target = 'idle', why = '', refused = '';
+let ready = false, hud = null, page = 'off', offAt = 0, target = 'idle', why = '', refused = '', lost = '', again = null, tries = 0;      // lost: why a picture was not taken
 /** Made on the first page asked for: until then nothing of ours goes to the display. */
 function screen() {
     if (!hud && ready) {
@@ -45,12 +45,17 @@ function screen() {
 }
 function setPage(p) {
     if (view.PAGES.indexOf(p) < 0) return;
-    page = p; refused = ''; offAt = p === 'off' ? 0 : Date.now() + OFF_MS; late.max = late.sum = late.n = 0;
+    page = p; refused = ''; tries = 0; if (lost && p !== 'off') missing(lost.slice(7)); offAt = p === 'off' ? 0 : Date.now() + OFF_MS; late.max = late.sum = late.n = 0;
     if (p !== 'off') screen(); if (hud) hud.show(p); naver(p === 'live');
     log('asked for ' + p);
 }
-cr.on('ready', () => { ready = true; refused = ''; log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts); if (page !== 'off') setPage(page); tell(); });      // after a reconnect the client has made everything again by itself
-cr.on('refused', (op, ref, r) => { if (!refused) refused = op + (r ? ': ' + r : ''); log('refused ' + op + ' ' + ref + (r ? ': ' + r : '')); });      // the first is the cause and stays, the rest follow from it
+cr.on('ready', () => { ready = true; refused = lost = ''; log('cluster-render ready: backend ' + cr.backend + ', text ' + !!cr.texts); if (page !== 'off') setPage(page); tell(); });      // after a reconnect the client has made everything again by itself
+cr.on('refused', (op, ref, r) => { if (op === 'asset') missing(r); if (!refused) refused = op + (r ? ': ' + r : ''); log('refused ' + op + ' ' + ref + (r ? ': ' + r : '')); });      // the first is the cause and stays, the rest follow from it
+/** A picture refused (the renderer's memory is shared by all apps) never comes by itself: the connection is made anew, which sends everything again, in case another app has left some. */
+function missing(r) {
+    if (!lost) lost = 'asset' + (r ? ': ' + r : ''); if (again || tries >= 20) return;
+    again = setTimeout(() => { again = null; if (!lost || page === 'off') return; tries++; log('sends its pictures again, try ' + tries); if (cr.sock) cr.sock.destroy(); }, +ENV.KER_HUD_AGAIN_MS || 15000);
+}
 cr.on('layer', (ref, st, r) => { if (st !== 'shown' && st !== 'hidden') log('layer ' + ref + ' ' + st + (r ? ': ' + r : '')); });
 cr.on('target', (t, st, holder, r) => { if (t !== 'hud') return; log('hud ' + st + (holder ? ' by ' + holder : '') + (r ? ': ' + r : '')); target = st; why = r || ''; tell(); });
 cr.on('error', (e) => log('error ' + (e && e.message || JSON.stringify(e))));
@@ -109,7 +114,7 @@ setInterval(() => {
 
 /* ------------------------------------------------------------------ the app's socket: {"cmd":"status"} | {"cmd":"page","page":"ca"} | {"cmd":"gong","open":1 | "play":name | "stop":1 | "use":warning,"type":name or null} */
 const clients = new Set();
-const status = () => JSON.stringify({ ev: 'status', version: VERSION, page: page, live: hud ? hud.live() : 'off', renderer: ready ? 'ready' : 'waiting', hud: target, reason: why, refused: refused,
+const status = () => JSON.stringify({ ev: 'status', version: VERSION, page: page, live: hud ? hud.live() : 'off', renderer: ready ? 'ready' : 'waiting', hud: target, reason: why, refused: lost || refused,
     parked: parked(), late: late.max, cpu: load1, seen: page === 'live' ? car.seen() : undefined, naver: page === 'live' ? Object.assign({ on: guiding }, guideStats) : undefined, gong: gong.status(), offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
 function tell() { const s = clients.size ? status() : ''; clients.forEach((c) => { try { c.write(s); } catch (e) {} }); }
 if (CTL.indexOf('pipe') < 0) { try { mkdirs(path.dirname(CTL)); } catch (e) {} try { fs.unlinkSync(CTL); } catch (e) {} }
