@@ -10,7 +10,7 @@ const RETRY_MS = 60000;
 
 /** BMW's own generator of interface configs, out of the main app */
 function loadGenerator() {
-    const text = fs.readFileSync('/usr/lib/oap-mainapp/src/AppManagement/AppManagement.js', 'utf8');
+    const text = fs.readFileSync(process.env.KER_HUD_APPMGMT || '/usr/lib/oap-mainapp/src/AppManagement/AppManagement.js', 'utf8');
     const m = /"someip-interfaces-generator\/IFConfigGenerator(?:\.js)?":(\d+)/.exec(text);
     const tail = /,\{\},\[\d+\]\)\s*;?\s*$/;
     if (!m || !tail.test(text)) throw new Error('generator not found');
@@ -35,10 +35,11 @@ function start(WANT, log) {
         if (!cfg.events) cfg.events = {};
         return cfg;
     }
-    function configGenerated(w, have) {
+    // BMW's generator takes fields as attributes and EVENTS as broadcasts: an event given as an attribute is unknown to the proxy, and nothing comes (the camera's cars and lanes, 0.5.1)
+    function configGenerated(w, entry, have) {
         if (!gen) gen = loadGenerator();
-        const attrs = {}; have.forEach((n) => { attrs[n] = 's'; });
-        const one = { proxies: {}, providers: {} }; one.proxies[w.id] = { attributes: attrs, instances: w.inst };
+        const attrs = {}, casts = []; have.forEach((n) => { if (entry.events && entry.events[n]) casts.push(n); else attrs[n] = 's'; });
+        const one = { proxies: {}, providers: {} }; one.proxies[w.id] = { attributes: attrs, broadcasts: casts, instances: w.inst };
         const configs = gen.generate(db, one);
         return configs[w.id] || configs[Object.keys(configs)[0]];
     }
@@ -57,7 +58,8 @@ function start(WANT, log) {
         const missing = Object.keys(w.names).filter((n) => !has(n));
         if (tries === 0) log(w.tag + ': service ' + entry.serviceId + ' inst ' + inst + ', ' + names.join(',') + (missing.length ? '; not in the car: ' + missing.join(',') : ''));
         if (!names.length) return;
-        const ways = [['direct', () => configDirect(entry)], ['generator', () => configGenerated(w, names)]];
+        const ways = [['direct', () => configDirect(entry)], ['generator', () => configGenerated(w, entry, names)]];
+        if (names.some((n) => entry.events && entry.events[n])) ways.reverse();      // the way ker-log gets them on this car
         const tryWay = (i) => {
             if (i >= ways.length) { if (tries < 600) setTimeout(() => one(w, tries + 1), RETRY_MS); return; }
             let cfg; try { cfg = ways[i][1](); } catch (e) { if (tries === 0) log(w.tag + ' ' + ways[i][0] + ' config: ' + e.message); tryWay(i + 1); return; }
