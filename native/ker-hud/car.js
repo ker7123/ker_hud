@@ -21,6 +21,7 @@ function build(log) {
         at[k] = Date.now(); n[k] = (n[k] || 0) + 1; const s = samples[k] || (samples[k] = []); if (s.length >= 8) return;
         let j; try { j = JSON.stringify(raw).slice(0, 700); } catch (e) { j = String(raw); } if (s.indexOf(j) < 0) { s.push(j); log('sample ' + k + ' ' + j); }
     };
+    const light = require('./light.js').build();
     const fresh = (k) => Date.now() - (at[k] || 0) < OLD;
     const WANT = [
         { id: 'de.bmw.infotainment.vehicle.CDS', tag: 'CDS', names: { statusEngineSpeed2: (v) => { const r = v && v.actualValueRPMEngineCrankshaft; if (!isNum(r) || r === 65535) return; x.rpm = r / 4; got('rpm', v); } } },
@@ -44,6 +45,7 @@ function build(log) {
         { id: 'de.bmw.dass.GapVehicleAhead', tag: 'Gap', names: { GapVehicleDrivingAhead: (v) => { if (v && /^ELEMENT_+GEMESSEN/.test(v.statusMeasurementVehicleDrivingAhead) && v.vehicleTypeVehicleDrivingAhead === 'ZWEISPURIGES_FAHRZEUG') x.aheadAt = Date.now(); } } },
         { id: 'de.bmw.environmentalmodel.LaneBoundaries', tag: 'Lane', names: { LaneBoundaries: (v) => {      // our lane's left and right line, then the next ones out
             if (!v || !Array.isArray(v.laneBoundaryFront)) return; const t = Date.now(), p = v.laneBoundaryPropertiesFront || []; for (let i = 0; i < 4; i++) { const k = lineKind(v.laneBoundaryFront[i], p[i]); if (k) { x.lines[i] = k; x.lineAt[i] = t; } } got('lanes', x.lines.slice()); } } },
+        { id: 'de.bmw.environmentalmodel.TrafficLightRecognitionFrontCameraLegacy', tag: 'TLight', names: { RecognitionTrafficLightCamera: (v) => { if (!v || !isNum(v.trafficLightID)) return; light.add(v, Date.now()); got('light', v); } } },      // one lamp a message, about 14 a second
         // what BMW's own HUD shows of cruise control and steering assist. Names from the car's catalog; seen only switched off (2027-01-01): to be compared with BMW's display while driving
         { id: 'de.bmw.infotainment.displaydataserver.DisplayDataServer', tag: 'DDS', names: { functionalLibraryData: (v) => {
             if (!v || !v.activeCruiseControl || !v.trafficJamAssist) return; const a = v.activeCruiseControl, s = v.trafficJamAssist, q = { set: v.cruiseCtrlSpeedHUD, color: v.ldmSymColor, bars: a.accBarsHUD, car: a.symbolACC, wheel: s.steeringWheel, left: s.laneMarkingLeft, right: s.laneMarkingRight, hands: s.ldmHandsSymbol }; x.dds = q; got('assist', q); } } }
@@ -96,9 +98,9 @@ function build(log) {
         /** What the page shows. A signal gone quiet: 0, or null = a dash. Mode, gear, average and temperature come only when they change: the last one stays. */
         now: () => {
             const rpm = fresh('rpm') ? x.rpm : 0, nm = fresh('torque') ? x.nm : 0, v = fresh('speed') ? x.v : 0, e = economy(rpm), D = x.prog === 'M_MINUS_PROGRAMM' ? 'M' : x.prog === 'S_MINUS_PROGRAMM' ? 'S' : 'D';
-            return { mode: x.mode, v: v, rpm: rpm, tq: nm / 9.80665, ps: nm * rpm / 7023.5, kml: fresh('speed') ? e.kml : null, cut: e.cut, regen: x.recup && v >= 3 ? 1 : 0, avg: x.avg, out: x.out, gear: x.pos === 'D' ? D + (x.gear || '') : x.pos || '', clock: clock(), cars: cars(), lines: x.lines.map((k, i) => (Date.now() - x.lineAt[i] < LINE ? k : 0)), assist: assist() };
+            return { mode: x.mode, v: v, rpm: rpm, tq: nm / 9.80665, ps: nm * rpm / 7023.5, kml: fresh('speed') ? e.kml : null, cut: e.cut, regen: x.recup && v >= 3 ? 1 : 0, avg: x.avg, out: x.out, gear: x.pos === 'D' ? D + (x.gear || '') : x.pos || '', clock: clock(), cars: cars(), lines: x.lines.map((k, i) => (Date.now() - x.lineAt[i] < LINE ? k : 0)), assist: assist(), light: fresh('speed') ? light.now(v, Date.now()) : '' };
         },
-        seen: () => { const o = {}; ['speed', 'rpm', 'gear', 'mode', 'torque', 'fuel', 'average', 'outside', 'recuperation', 'camera', 'lanes', 'assist'].forEach((k) => { o[k] = n[k] || 0; }); o.objects = fresh('camera') ? x.objects : 0; o.hz = x.hz; return o; }
+        seen: () => { const o = {}; ['speed', 'rpm', 'gear', 'mode', 'torque', 'fuel', 'average', 'outside', 'recuperation', 'camera', 'lanes', 'assist', 'light'].forEach((k) => { o[k] = n[k] || 0; }); o.objects = fresh('camera') ? x.objects : 0; o.hz = x.hz; return o; }
     };
 }
 module.exports = { build: build };

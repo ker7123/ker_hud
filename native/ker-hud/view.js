@@ -160,6 +160,7 @@ function build(cr, A, load, text, log, says) {
     S.light = back(picture('c', { r: 'light_r', rl: 'light_rl', a: 'light_a', g: 'light_g', gl: 'light_gl' }, 2)); S.cam = back(picture('cs', { 0: 'cam_0', 1: 'cam_1' }, 2)); S.sign = picture('cs', { 0: 'sign_0', 1: 'sign_1' }, 2); S.bat = real(back(picture('c', { 0: 'bat_0', 1: 'bat_1' }, 2)));
     only(picture('c', { k: 'real_c' }, 1)); only(picture('s', { k: 'real_s' }, 1)); S.name = only(picture('s', { s: 'mode_s', p: 'mode_p' }, 2)); S.degc = only(picture('cs', { k: 'degc' }, 2)); S.tri = only(picture('c', { k: 'tri' }, 2));
     const gaps = (m) => { const o = { off: '', wait: 'gap_wait1_' + m }; [1, 2, 3, 4].forEach((g) => { o['on' + g] = 'gap_on' + g + '_' + m; o['over' + g] = 'gap_over' + g + '_' + m; }); const l = only(picture(m, Object.assign({ wait: o.wait }, o), 1)); l.swap('off'); return l; }; S.gap = { c: gaps('c'), s: gaps('s') };
+    S.lit = back(only(picture('c', { r: 'lit_r', g: 'lit_g' }, 2))); S.lit.swap('');      // the light ahead as the car's camera has it (light.js)
     S.um = back(picture('cs', { k: 'um' }, 2)); S.ucam = back(picture('cs', { 0: 'ucam_0', 1: 'ucam_1' }, 2));
     S.rev = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => real(picture('s', { 0: 'n0_' + n, 1: 'n1_' + n }, 3)));
     const bars = add('cs', layer(BARS, 12, 166, 96, 22, 7, { time: true })); move('cs', bars, 'u_n', (t) => [t * 60 % 12], { keys: [[0, 0], [200, 12]] });
@@ -254,6 +255,7 @@ function build(cr, A, load, text, log, says) {
     function wordsReal() {
         const d = says(); put('clock', d.clock); put('out', d.out === null ? '' : d.out.toFixed(1)); seenIf(S.degc, d.out !== null);
         if (mode === 's') { put('gear', d.gear); S.name.swap(d.mode === 'p' ? 'p' : 's'); return; }
+        S.lit.swap(d.light || '');
         put('eco', d.regen || d.kml === null ? '\u2014' : d.kml.toFixed(1)); S.bat.swap(d.regen ? '1' : '0'); put('avg', d.avg === null ? '' : '\u00d8' + d.avg.toFixed(1)); seenIf(S.tri, d.avg !== null);
         if (d.avg !== null) { const y = ecoY(d.avg), x = C0 + 2.085 * 136 / KY * (y - cam('c').V) + 2; if (S.triAt !== y) { S.triAt = y; cr.set(S.tri.ref, { x: OX + Math.round(x), y: OY + Math.round(y) - 6 }); } }
     }

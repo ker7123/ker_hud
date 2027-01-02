@@ -37,6 +37,7 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
         // hands on the wheel: over our car, and beside our lane
         [1, 2].forEach((n) => { part['hands_' + n] = [C0 - 122, 114, 244, 112, (c) => { road('c'); handsOn(c, n, 216, 64); }]; part['lane_' + n] = [214, 54, 244, 124, (c) => { road('c'); handsLane(c, n, 50, 216); }]; });
         ['r', 'rl', 'a', 'g', 'gl'].forEach((st) => { part['light_' + st] = [276, 1, 120, 50, (c) => lightSign(c, st)]; });
+        ['r', 'g'].forEach((st) => { part['lit_' + st] = [276, 1, 120, 50, (c) => lightSign(c, st)]; });      // the page with real values: the two colours the car's camera tells apart
         part.cam_0 = [4, 94, 50, 40, (c) => camSign(c, 12, 104, CAMOK)]; part.cam_1 = [4, 94, 50, 40, (c) => camSign(c, 12, 104, CAMOVER)];
         part.sign_0 = [38, 224, 48, 48, (c) => limitSign(c, '100', false)]; part.sign_1 = [38, 224, 48, 48, (c) => limitSign(c, '100', true)];
         part.bat_0 = [522, 221, 32, 26, (c) => batSign(c, R, 223, 28, 0)]; part.bat_1 = [522, 221, 32, 26, (c) => batSign(c, R, 223, 28, 1)];
@@ -55,7 +56,7 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
         const sheetOf = (names, W) => { const at = {}, shelves = []; let x = 0, y = 0, row = 0;
         names.forEach((k) => { const q = part[k]; if (x + q[2] > W) { x = 0; y += row + 2; row = 0; } at[k] = { x, y, w: q[2], h: q[3], to: [q[0], q[1]] }; shelves.push([k, box(q[2], q[3], (c) => { c.translate(-q[0], -q[1]); q[4](c); })]); x += q[2] + 2; row = Math.max(row, q[3]); });
         const H = y + row, all = new Uint8Array(W * H * 4); shelves.forEach(([k, d]) => { const a = at[k]; for (let j = 0; j < a.h; j++) all.set(d.subarray(j * a.w * 4, (j + 1) * a.w * 4), ((a.y + j) * W + a.x) * 4); });
-        return { W, H, at, all }; }, REAL = /^(own_|real_|mode_|gap_|bat_|n[01]_|degc$|tri$|moving$)/, tall = (a, b) => part[b][3] - part[a][3];
+        return { W, H, at, all }; }, REAL = /^(own_|lit_|real_|mode_|gap_|bat_|n[01]_|degc$|tri$|moving$)/, tall = (a, b) => part[b][3] - part[a][3];
         const one = sheetOf(Object.keys(part).filter((k) => REAL.test(k)).sort(tall), 480), two = sheetOf(Object.keys(part).filter((k) => !REAL.test(k)), 1128); Object.keys(two.at).forEach((k) => { two.at[k].demo = 1; });
         // the numbers that change: coverage glyphs at the size they are drawn
         const fonts = {};
