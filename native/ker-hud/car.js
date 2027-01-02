@@ -6,7 +6,7 @@ const POS = { P: 1, R: 2, N: 3, D: 4 }, PROG = { DUNKELSCHALTUNG: 0, S_MINUS_PRO
 const MODES = { SPORT_DYNAMIC: 1, SPORT_EXPERT: 2, SPORT_INDIVIDUAL: 3, COMFORT: 4, COMFORT_PLUS: 5, COMFORT_INDIVIDUAL: 6, ECO_PRO_EFFICIENT: 7, ECO_PRO_PLUS: 8, ECO_PRO_INDIVIDUAL: 9, ADAPTIVE: 10 };
 const UNIT = { VERBRAUCH_IN_L_S_100KM: 1, VERBRAUCH_IN_MPG_UK: 2, VERBRAUCH_IN_MPG_US: 3, VERBRAUCH_IN_KM_S_L: 4 };
 const name = (x, table) => (typeof x === 'number' ? Object.keys(table).filter((k) => table[k] === x)[0] : x);      // enums come as names, or as numbers
-const LINE = 3000, SEEN = 2500, LANE = 3.3, AHEAD = 1;      // ms, ms, m, m: the camera counts from the rear axle, the picture from our rear bumper
+const STEADY = 250, SEEN = 2500, LANE = 3.3, AHEAD = 1;      // ms, ms, m, m: the camera counts from the rear axle, the picture from our rear bumper
 /** A lane line's kind for the road's shader: 0 not seen, 1 dashed, 2 solid, 3 and 4 the same in yellow, 5 double yellow, 6 double white */
 function lineKind(b, p) {
     if (!b || !/^ELEMENT_(MEASURED|PREDICTED)$/.test(b.statusMeasurement) || !p || !p.typeInfo) return 0; const t = String(p.typeInfo.type), y = p.color === 'YELLOW';
@@ -16,13 +16,22 @@ function lineKind(b, p) {
 const screenOf = (m) => (m === 'SPORT_EXPERT' ? 'p' : /^SPORT_/.test(m) ? 's' : /^(COMFORT|ECO_PRO|ADAPTIVE)/.test(m) ? 'c' : null);
 
 function build(log) {
-    const at = {}, n = {}, x = { v: 0, rpm: 0, nm: 0, pos: null, gear: 0, prog: null, mode: 'c', avg: null, out: null, recup: 0, objects: 0, hz: 0, lines: [0, 0, 0, 0], lineAt: [0, 0, 0, 0], dds: null, kinds: null, kindsAt: 0, aheadAt: 0 }, inj = [];
+    const at = {}, n = {}, x = { v: 0, rpm: 0, nm: 0, pos: null, gear: 0, prog: null, mode: 'c', avg: null, out: null, recup: 0, objects: 0, hz: 0, lines: [0, 0, 0, 0], next: [null, null, null, null], dds: null, kinds: null, kindsAt: 0, aheadAt: 0 }, inj = [];
     const samples = {}, got = (k, raw) => {      // the first different values of each signal go to the log: to check their shape later
         at[k] = Date.now(); n[k] = (n[k] || 0) + 1; const s = samples[k] || (samples[k] = []); if (s.length >= 8) return;
         let j; try { j = JSON.stringify(raw).slice(0, 700); } catch (e) { j = String(raw); } if (s.indexOf(j) < 0) { s.push(j); log('sample ' + k + ' ' + j); }
     };
     const light = require('./light.js').build();
     const fresh = (k) => Date.now() - (at[k] || 0) < OLD;
+    // The lane lines on the road: a line the camera loses stays as it was last seen (the user's wish, 2027-01-03; it loses one of ours for a quarter of a drive, up to 50 s). Another kind is believed once it has lasted STEADY.
+    function line(i, k, t) {
+        if (!k || k === x.lines[i]) { if (k) x.next[i] = null; return; } const q = x.next[i];
+        if (!x.lines[i] || (q && q.k === k && t - q.t >= STEADY)) { x.lines[i] = k; x.next[i] = null; } else if (!q || q.k !== k) x.next[i] = { k: k, t: t };
+    }
+    /** Over a line into the next lane: the remembered ones move along, so none of them stays on the wrong side. Past a solid line beyond, nothing is known. */
+    function crossed(left) {
+        const l = x.lines, far = (k) => (k === 1 || k === 3 ? k : 0); x.lines = left ? [l[2] || l[0], l[0], far(l[2]), l[1]] : [l[1], l[3] || l[1], l[0], far(l[3])]; x.next = [null, null, null, null];
+    }
     const WANT = [
         { id: 'de.bmw.infotainment.vehicle.CDS', tag: 'CDS', names: { statusEngineSpeed2: (v) => { const r = v && v.actualValueRPMEngineCrankshaft; if (!isNum(r) || r === 65535) return; x.rpm = r / 4; got('rpm', v); } } },
         { id: 'de.bmw.infotainment.drivingexcitement.FES', tag: 'FES', names: {
@@ -43,8 +52,10 @@ function build(log) {
             ObjectRecognition: (v) => { if (!v || !Array.isArray(v.objectRecognitionInfo)) return; x.kinds = v.objectRecognitionInfo.slice(0, v.numberOfObjects); x.kindsAt = Date.now(); },
             ObjectPosition: (v) => { const k = v && v.numberOfObjects; if (!isNum(k)) return; x.objects = k; got('camera', k ? { n: k, at: (v.objectPositionInfo || []).slice(0, Math.min(k, 4)) } : { n: 0 }); place(v); } } },
         { id: 'de.bmw.dass.GapVehicleAhead', tag: 'Gap', names: { GapVehicleDrivingAhead: (v) => { if (v && /^ELEMENT_+GEMESSEN/.test(v.statusMeasurementVehicleDrivingAhead) && v.vehicleTypeVehicleDrivingAhead === 'ZWEISPURIGES_FAHRZEUG') x.aheadAt = Date.now(); } } },
-        { id: 'de.bmw.environmentalmodel.LaneBoundaries', tag: 'Lane', names: { LaneBoundaries: (v) => {      // our lane's left and right line, then the next ones out
-            if (!v || !Array.isArray(v.laneBoundaryFront)) return; const t = Date.now(), p = v.laneBoundaryPropertiesFront || []; for (let i = 0; i < 4; i++) { const k = lineKind(v.laneBoundaryFront[i], p[i]); if (k) { x.lines[i] = k; x.lineAt[i] = t; } } got('lanes', x.lines.slice()); } } },
+        { id: 'de.bmw.environmentalmodel.LaneBoundaries', tag: 'Lane', names: {
+            LaneChange: (v) => { const c = v && v.laneChangeInfo && v.laneChangeInfo.laneChange; if (/CHANGE_(LEFT|RIGHT)$/.test(c)) { crossed(/LEFT$/.test(c)); got('lanechange', c); } },
+            LaneBoundaries: (v) => {      // our lane's left and right line, then the next ones out
+            if (!v || !Array.isArray(v.laneBoundaryFront)) return; const t = Date.now(), p = v.laneBoundaryPropertiesFront || []; for (let i = 0; i < 4; i++) line(i, lineKind(v.laneBoundaryFront[i], p[i]), t); got('lanes', x.lines.slice()); } } },
         { id: 'de.bmw.environmentalmodel.TrafficLightRecognitionFrontCameraLegacy', tag: 'TLight', names: { RecognitionTrafficLightCamera: (v) => { if (!v || !isNum(v.trafficLightID)) return; light.add(v, Date.now()); got('light', v); } } },      // one lamp a message, about 14 a second
         // what BMW's own HUD shows of cruise control and steering assist. Names from the car's catalog; seen only switched off (2027-01-01): to be compared with BMW's display while driving
         { id: 'de.bmw.infotainment.displaydataserver.DisplayDataServer', tag: 'DDS', names: { functionalLibraryData: (v) => {
@@ -98,7 +109,7 @@ function build(log) {
         /** What the page shows. A signal gone quiet: 0, or null = a dash. Mode, gear, average and temperature come only when they change: the last one stays. */
         now: () => {
             const rpm = fresh('rpm') ? x.rpm : 0, nm = fresh('torque') ? x.nm : 0, v = fresh('speed') ? x.v : 0, e = economy(rpm), D = x.prog === 'M_MINUS_PROGRAMM' ? 'M' : x.prog === 'S_MINUS_PROGRAMM' ? 'S' : 'D';
-            return { mode: x.mode, v: v, rpm: rpm, tq: nm / 9.80665, ps: nm * rpm / 7023.5, kml: fresh('speed') ? e.kml : null, cut: e.cut, regen: x.recup && v >= 3 ? 1 : 0, avg: x.avg, out: x.out, gear: x.pos === 'D' ? D + (x.gear || '') : x.pos || '', clock: clock(), cars: cars(), lines: x.lines.map((k, i) => (Date.now() - x.lineAt[i] < LINE ? k : 0)), assist: assist(), light: fresh('speed') ? light.now(v, Date.now()) : '' };
+            return { mode: x.mode, v: v, rpm: rpm, tq: nm / 9.80665, ps: nm * rpm / 7023.5, kml: fresh('speed') ? e.kml : null, cut: e.cut, regen: x.recup && v >= 3 ? 1 : 0, avg: x.avg, out: x.out, gear: x.pos === 'D' ? D + (x.gear || '') : x.pos || '', clock: clock(), cars: cars(), lines: x.lines.slice(), assist: assist(), light: fresh('speed') ? light.now(v, Date.now()) : '' };
         },
         seen: () => { const o = {}; ['speed', 'rpm', 'gear', 'mode', 'torque', 'fuel', 'average', 'outside', 'recuperation', 'camera', 'lanes', 'assist', 'light'].forEach((k) => { o[k] = n[k] || 0; }); o.objects = fresh('camera') ? x.objects : 0; o.hz = x.hz; return o; }
     };

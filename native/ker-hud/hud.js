@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), net = require('net');
 
-const VERSION = '0.5.4';   // the same as component.json's: test/hud.test.js checks it
+const VERSION = '0.6.1';   // the same as component.json's: test/hud.test.js checks it
 const HERE = __dirname, ENV = process.env;
 const STATE = ENV.KER_HUD_STATE || '/var/opt/ker-hud', CR_DIR = ENV.KER_HUD_CR || '/var/opt/cluster-render/current', CTL = ENV.KER_HUD_CTL || '/dev/shm/ker-hud/ctl.sock';
 const OFF_MS = +ENV.KER_HUD_OFF_MS || 30 * 60000, FRESH_MS = 3000, GO = 3, STAND = 1, STAND_MS = 2000;      // km/h
@@ -65,19 +65,20 @@ const stop = () => { log('stop'); naver(false); try { if (hud) hud.close(); cr.c
 process.on('SIGTERM', stop); process.on('SIGINT', stop);
 
 /* ------------------------------------------------------------------ Naver's guidance off the centre screen: another process, only while the page with real values is on */
-let feed = null, feedAt = 0, wantFeed = false, guideStats = null, guiding = false, told = '';
+const turns = require('./nav-signal.js').build(log);      // the next turn by the car's own signal: first choice, the screen for the rest
+let by = '', feed = null, feedAt = 0, wantFeed = false, guideStats = null, guiding = false, told = '';
 function naver(on) {
     wantFeed = on; if (!on) { if (feed) { const f = feed; feed = null; try { f.kill(); } catch (e) {} } guiding = false; return; } if (feed) return;
     feedAt = Date.now(); let f; try { f = feed = require('child_process').fork(path.join(HERE, 'naver-feed.js'), [], { env: Object.assign({}, ENV, { KER_HUD_SHM: ENV.KER_HUD_SHM || path.dirname(CTL) }) }); } catch (e) { log('naver: ' + e.message); feed = null; return; }
     f.on('error', (e) => log('naver: ' + (e && e.message || e)));
     f.on('message', (m) => {
         if (feed !== f) return; if (m.stats) { const s = guideStats = m.stats; if (s.error !== told) { told = s.error; log('naver: ' + (told || 'screens come again')); } if (s.shots === 1 || s.shots % 100 === 0) log('naver: ' + JSON.stringify(s)); }
-        if (m.guide === undefined || !hud) return; const g = m.guide, was = guiding; guiding = !!g; if (was !== guiding) log('naver: guidance ' + (guiding ? 'on' : 'gone'));
+        if (m.guide === undefined || !hud) return; const g = m.guide, was = guiding + by; guiding = !!g; by = g ? g.by : ''; if (was !== guiding + by) log('naver: guidance ' + (guiding ? 'on, the turn by ' + (by || 'nothing') : 'gone'));
         if (g) ['block', 'lanes', 'sign'].forEach((k) => { if (g[k]) g[k] = Buffer.from(g[k], 'base64'); }); hud.guide(g);
     });
     f.on('exit', (c) => { if (feed !== f) return; feed = null; guiding = false; if (hud) hud.guide(null); log('naver: ended (' + c + ')'); });
 }
-setInterval(() => { if (!wantFeed) return; if (!feed) { if (Date.now() - feedAt > 10000) naver(true); return; } try { feed.send({ mode: car.now().mode === 'c' ? 'c' : 's', v: fresh(sp.at) ? sp.v : 0 }); } catch (e) {} }, 250);
+setInterval(() => { if (!wantFeed) return; if (!feed) { if (Date.now() - feedAt > 10000) naver(true); return; } try { feed.send({ mode: car.now().mode === 'c' ? 'c' : 's', v: fresh(sp.at) ? sp.v : 0, turn: turns.now(fresh(sp.at) ? sp.v : 0) }); } catch (e) {} }, 250);
 
 /* ------------------------------------------------------------------ does the car stand? */
 const sp = { v: 0, at: 0, n: 0 }, gear = { p: false, at: 0 }; let moved = Date.now() - STAND_MS, stands = false;
@@ -95,7 +96,7 @@ signals.start([
         const r = v && v.speedVehicleCentreOfGravity; if (!isNum(r) || r >= 65535) return;
         sp.v = r / 64; sp.at = Date.now(); car.speed(sp.v); if (!sp.n++) log('first speed ' + sp.v); if (sp.v >= GO) guard(); } } },
     { id: 'de.bmw.powertrain.Powertrain', tag: 'PT', names: { dataDisplayGearboxSecure: (v) => { if (!v) return; gear.p = v.dummy4 === 'P' || v.dummy4 === 1; gear.at = Date.now(); car.gearbox(v); } } }
-].concat(car.want), log);
+].concat(car.want, turns.want), log);
 let was = '';
 function guard() {
     const p = parked(); if (hud) hud.moving(p !== 'yes'); if (p !== 'yes') gong.moving();
@@ -115,7 +116,7 @@ setInterval(() => {
 /* ------------------------------------------------------------------ the app's socket: {"cmd":"status"} | {"cmd":"page","page":"ca"} | {"cmd":"gong","open":1 | "play":name | "stop":1 | "use":warning,"type":name or null} */
 const clients = new Set();
 const status = () => JSON.stringify({ ev: 'status', version: VERSION, page: page, live: hud ? hud.live() : 'off', renderer: ready ? 'ready' : 'waiting', hud: target, reason: why, refused: lost || refused,
-    parked: parked(), late: late.max, cpu: load1, seen: page === 'live' ? car.seen() : undefined, naver: page === 'live' ? Object.assign({ on: guiding }, guideStats) : undefined, gong: gong.status(), offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
+    parked: parked(), late: late.max, cpu: load1, seen: page === 'live' ? car.seen() : undefined, naver: page === 'live' ? Object.assign({ on: guiding, by: by, turns: turns.seen() }, guideStats) : undefined, gong: gong.status(), offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
 function tell() { const s = clients.size ? status() : ''; clients.forEach((c) => { try { c.write(s); } catch (e) {} }); }
 if (CTL.indexOf('pipe') < 0) { try { mkdirs(path.dirname(CTL)); } catch (e) {} try { fs.unlinkSync(CTL); } catch (e) {} }
 /** The list of sounds goes only to the one who opened the page: it is long. */

@@ -5,7 +5,7 @@
       "id": "ker-hud",
       "kind": "tool",
       "title": "HUD test (ker7123)",
-      "version": "0.5.4",
+      "version": "0.6.1",
       "path": "native/ker-hud",
       "mguHmi": [
         "ID7"
@@ -20,7 +20,7 @@
       "id": "ker_hud_toggle",
       "kind": "app",
       "title": "HUD test",
-      "version": "0.4.1",
+      "version": "0.4.2",
       "path": "app/ker_hud_toggle",
       "build": "unit",
       "mguHmi": [
