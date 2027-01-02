@@ -18,4 +18,6 @@ function card(o) {
 }
 /** the plain speed sign: a red ring 80 across, its figures black */
 function sign(v) { const X = 1127, Y = 256; for (let y = -40; y <= 40; y++) for (let x = -40; x <= 40; x++) { const d = Math.hypot(x, y); if (d <= 40) px(X + x, Y + y, d > 33 ? [235, 20, 40] : WHITE); } let x = X - 21; String(v).split('').forEach((c) => { x = draw('bold', c, x, Y - 13, 26, [10, 10, 10]) + 3; }); return b; }
-module.exports = { sign: sign, map: map, card: card, fill: fill, WHITE: WHITE, S: S, empty: b };
+/** a call over everything */
+function cover() { fill(0, 0, W, H, [12, 14, 18]); return b; }
+module.exports = { cover: cover, sign: sign, map: map, card: card, fill: fill, WHITE: WHITE, S: S, empty: b };

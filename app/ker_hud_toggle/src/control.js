@@ -344,7 +344,8 @@ class HudControl extends EventEmitter {
     guideText() {
         const n = this.status.naver || {};
         if (n.on) {
-            return '길안내 나오는 중';
+            /* by: who tells the next turn: the car's own signal, or Naver's card on the centre screen */
+            return n.by === 'signal' ? '길안내 나오는 중 (순정 신호)' : n.by === 'screen' ? '길안내 나오는 중 (화면에서 읽음)' : '네이버 화면 읽는 중 (회전 안내 없음)';
         }
         if (n.error) {
             return `길안내 안 됨: 화면 캡처 실패 (${String(n.error).slice(0, 60)})`;

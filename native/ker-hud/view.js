@@ -226,14 +226,14 @@ function build(cr, A, load, text, log, says) {
             seenIf(G[k].l, true);
         };
         if (!n) { if (G.now) { G.now = null; place('a', ''); place('b', ''); place('c', ''); gauges(0); } return; }
-        place('a', n.block, { x: 0, y: 0, w: 240, h: 184 }); place('b', n.lanes, { x: 228, y: 224, w: 216, h: 48 }); place('c', n.sign, { x: 38, y: 224, w: 48, h: 48 }); const o = G.now; if (!o || o.turn !== n.turn || o.cam !== n.cam || o.zone !== n.zone) G.gone = n.t0 ? F.v / 3.6 * clamp((Date.now() - n.t0) / 1000, 0, 1) : 0;      // the way driven since that screen was taken
+        place('a', n.block, { x: 0, y: 0, w: 240, h: 184 }); place('b', n.lanes, { x: 228, y: 224, w: 216, h: 48 }); place('c', n.sign, { x: 38, y: 224, w: 48, h: 48 }); const o = G.now; const way = (t) => (t ? F.v / 3.6 * clamp((Date.now() - t) / 1000, 0, 1) : 0); if (!o || o.turn !== n.turn) G.goneT = way(n.t0); if (!o || o.cam !== n.cam || o.zone !== n.zone) G.goneF = way(n.t1);      // the way driven since that screen was taken
         G.now = n; gauges(0);      // the same figures again: the gauge has gone on meanwhile and stays there
     }
     /** The gauges go on by the speed between two screens, at most 2 s. */
     function gauges(dt) {
-        const n = G.now; if (scene !== 'l') return; G.gone = Math.min(2 * Math.max(5, F.v / 3.6), (G.gone || 0) + F.v / 3.6 * dt); const left = (m) => Math.max(0, m - G.gone), far = n && (n.zone !== null ? n.zone : n.cam);
+        const n = G.now; if (scene !== 'l') return; ['goneT', 'goneF'].forEach((k) => { G[k] = Math.min(2 * Math.max(5, F.v / 3.6), (G[k] || 0) + F.v / 3.6 * dt); }); const far = n && (n.zone !== null ? n.zone : n.cam);
         seenIf(wall, !!n && n.turn !== null); seenIf(camBand, !!n && far !== null); if (!n) return;
-        if (n.turn !== null) give(wall, 'u_f', [clamp(left(n.turn) / NAVFULL, 0, 1)]); if (far !== null) give(camBand, 'u_f', [clamp(left(far) / (n.zone !== null ? Math.max(1, n.zoneFull) : CAMFULL), 0, 1), n.over ? 1 : 0, 0]);
+        if (n.turn !== null) give(wall, 'u_f', [clamp((n.turn - G.goneT) / NAVFULL, 0, 1)]); if (far !== null) give(camBand, 'u_f', [clamp((far - G.goneF) / (n.zone !== null ? Math.max(1, n.zoneFull) : CAMFULL), 0, 1), n.over ? 1 : 0, 0]);
     }
     /** The cars the camera sees. A place whose car changes fades out first, then in again at the new one's distance. */
     const T3 = { lead: null, left: null, right: null };
