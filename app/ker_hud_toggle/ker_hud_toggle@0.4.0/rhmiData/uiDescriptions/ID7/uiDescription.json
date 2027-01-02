@@ -111,6 +111,28 @@
             }
           ]
         },
+        "39": {
+          "type": "button",
+          "name": "khSound",
+          "properties": {
+            "Visible": {
+              "value": 1,
+              "type": "UInt"
+            },
+            "Focusable": {
+              "value": 3,
+              "type": "UInt"
+            }
+          },
+          "rows": [
+            {
+              "Text": {
+                "value": "경고음 고르기 (정차 중)",
+                "type": "Text"
+              }
+            }
+          ]
+        },
         "38": {
           "type": "button",
           "name": "khLive",

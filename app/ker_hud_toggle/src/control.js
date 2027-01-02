@@ -4,10 +4,12 @@
  * control - the "HUD test" app's client of ker-hud's control socket.
  *
  *   app     -> service  {"cmd":"status"} | {"cmd":"page","page":"off|live|grid|ca|cb|sa|sb|wa|wb"}
- *   service -> app      {"ev":"status", version, page, live, renderer, hud, reason, refused, parked, late, cpu, offIn, upSec, seen (page live)}
+ *                       | {"cmd":"gong", "open":1 | "play":name | "stop":1 | "use":warning, "type":name or null}
+ *   service -> app      {"ev":"gongs", list: [[number, name]]} (after open)
+ *                       {"ev":"status", version, page, live, renderer, hud, reason, refused, parked, late, cpu, gong, offIn, upSec, seen (page live)}
  *                       (on connect, after each change and every second)
  *
- * HudControl turns the status into the page's three lines.
+ * HudControl turns the status into the page's three lines; its `sound` is the sound page.
  */
 'use strict';
 
@@ -139,6 +141,128 @@ const NAMES = { off: '꺼짐', live: '실제 신호', grid: '가장자리 시험
 /* the signals of the page with real values, by ker-hud's names; recuperation comes only now and then */
 const SIGNALS = { speed: '속도', rpm: 'RPM', gear: '기어', mode: '주행모드', torque: '토크', fuel: '연료', average: '평균연비', outside: '온도' };
 
+/* the buttons' texts on the first page: the same as in uiDescription.json (test/hud.test.js checks it) */
+const ROW_TEXT = { khOff: '끄기', khSound: '경고음 고르기 (정차 중)', khLive: '실제 신호 (주행 중에도 보임)', khComfortA: '컴포트 · A 렌더러가 움직임', khComfortB: '컴포트 · B 25ms마다 보냄',
+    khSportA: '스포츠 · A 렌더러가 움직임', khSportB: '스포츠 · B 25ms마다 보냄', khWarnA: '경고 · A 렌더러가 움직임', khWarnB: '경고 · B 25ms마다 보냄', khGrid: '가장자리 시험' };
+
+/* the warnings a sound can be picked for, by ker-hud's names */
+const WARNINGS = [['lane', '차선 이탈'], ['blind', '사각지대'], ['lead', '앞차 주의'], ['camera', '과속카메라'], ['zone', '구간단속']];
+
+/* The sound page: steps through the car's own warning sounds, one a press, and keeps one for each warning. */
+class SoundPage {
+    constructor(control) {
+        this._c = control;
+        this.on = false;
+        this.list = [];
+        this._at = -1;
+        this._warning = 0;
+    }
+
+    _gong() { return (this._c.connected() && this._c.status.gong) || null; }
+    _ready() { const g = this._gong(); return !!g && g.state === 'ready' && this.list.length > 0; }
+    _parked() { return this._c.connected() && this._c.status.parked === 'yes'; }
+    _name(type) { const e = this.list.filter((x) => x[1] === type)[0]; return e ? `${e[0]}번` : type; }
+    _now() { return this.list[this._at] || null; }
+    _picked() { const g = this._gong(); return (g && g.uses && g.uses[WARNINGS[this._warning][0]]) || null; }
+
+    enter() {
+        this.on = true;
+        this.ask();
+        this._c.emit('change');
+    }
+
+    ask() { this._c.send({ cmd: 'gong', open: 1 }); }
+
+    leave() {
+        if (this.on) {
+            this._c.send({ cmd: 'gong', stop: 1 });
+        }
+        this.on = false;
+        this._at = -1;
+    }
+
+    press(what) {
+        if (!this.can(what)) {
+            return;
+        }
+        const n = this.list.length, play = () => this._c.send({ cmd: 'gong', play: this._now()[1] });
+        if (what === 'back') {
+            this.leave();
+        } else if (what === 'next') {
+            if (!this._ready()) {
+                this.ask();
+            } else {
+                this._at = (this._at + 1) % n;
+                play();
+            }
+        } else if (what === 'prev') {
+            this._at = this._at < 0 ? n - 1 : (this._at + n - 1) % n;
+            play();
+        } else if (what === 'again') {
+            play();
+        } else if (what === 'stop') {
+            this._c.send({ cmd: 'gong', stop: 1 });
+        } else if (what === 'warning') {
+            this._warning = (this._warning + 1) % WARNINGS.length;
+        } else if (what === 'pick') {
+            const now = this._now()[1];
+            this._c.send({ cmd: 'gong', use: WARNINGS[this._warning][0], type: this._picked() === now ? null : now });
+        }
+        this._c.emit('change');
+    }
+
+    can(what) {
+        const g = this._gong();
+        switch (what) {
+            case 'back': return true;
+            case 'next': return this._ready() ? this._parked() : !!g && g.state === 'failed';
+            case 'prev': return this._ready() && this._parked();
+            case 'again': return this._ready() && this._parked() && !!this._now();
+            case 'stop': case 'warning': return this._ready();
+            case 'pick': return this._ready() && !!this._now();
+            default: return false;
+        }
+    }
+
+    rowText(what) {
+        const now = this._now(), warning = WARNINGS[this._warning][1], g = this._gong();
+        switch (what) {
+            case 'back': return '← HUD 시험으로 돌아가기';
+            case 'next': return g && g.state === 'failed' ? '다시 연결' : now ? '다음 소리 듣기' : '첫 소리 듣기';
+            case 'prev': return '이전 소리 듣기';
+            case 'again': return now ? `${now[0]}번 다시 듣기` : '다시 듣기';
+            case 'stop': return '소리 멈추기';
+            case 'warning': return `고를 경고: ${warning} (누르면 다음 경고)`;
+            case 'pick': return !now ? '이 소리로 정하기' : this._picked() === now[1] ? `${warning}에서 ${now[0]}번 빼기` : `${warning} 소리를 ${now[0]}번으로 정하기`;
+            default: return ' ';
+        }
+    }
+
+    lines() {
+        const g = this._gong(), now = this._now();
+        if (!g || g.state === 'opening') {
+            return ['경고음: 차의 소리 기능에 연결 중…', ' ', ' '];
+        }
+        if (!this._ready()) {
+            return ['경고음: 차의 소리 기능에 연결하지 못함', g.why || ' ', '이 화면을 사진으로 남겨 주세요'];
+        }
+        const picked = WARNINGS.filter((w) => g.uses[w[0]]).map((w) => `${w[1]} ${this._name(g.uses[w[0]])}`);
+        const l = g.last && now && g.last.type === now[1] ? g.last : null;
+        let said = '정차 중에만 소리가 납니다';
+        if (!this._parked()) {
+            said = '정차가 확인되지 않아 소리를 낼 수 없음 (P단으로)';
+        } else if (l) {
+            said = /^failed/.test(l.result) ? `차가 받지 않음: ${l.result.slice(8)}` : l.car === 'ERROR' || l.car === 'INTERRUPTED' ? '차가 이 소리를 내지 않음' : l.car ? '차가 소리를 냄 (안 들리면 다음 소리로)' :
+                l.result === 'sent' ? '차에 요청함 (안 들리면 다음 소리로)' : '요청하는 중…';
+            if (g.off.indexOf(now[1]) >= 0) {
+                said += ' · 차가 못 쓴다고 알린 소리';
+            }
+        }
+        return [now ? `경고음 ${now[0]}번 · ${now[1]} (${this._at + 1}/${this.list.length})` : `경고음 ${this.list.length}가지`, /^save/.test(g.why) ? `저장하지 못함: ${g.why.slice(6)}` : said,
+            picked.length ? `정한 소리: ${picked.join(', ')}` : '아직 정한 소리 없음'];
+    }
+}
+
 class HudControl extends EventEmitter {
     /* options: ctlPath, retryMs, log ({info, warn}). Emits 'change'. */
     constructor(options) {
@@ -146,24 +270,30 @@ class HudControl extends EventEmitter {
         const o = options || {};
         this._log = o.log || { info() {}, warn() {} };
         this.status = null;
+        this.sound = new SoundPage(this);
         this.ctl = new LineSocket({
             path: o.ctlPath || CTL_PATH,
             retryMs: o.retryMs,
             log: this._log,
             onMessage: (msg) => {
+                if (msg && msg.ev === 'gongs' && Array.isArray(msg.list)) {
+                    this.sound.list = msg.list;
+                    this.emit('change');
+                }
                 if (msg && msg.ev === 'status') {
                     this.status = msg;
                     this.emit('change');
                 }
             }
         });
-        this.ctl.on('connect', () => { this.status = null; this.emit('change'); });
+        this.ctl.on('connect', () => { this.status = null; if (this.sound.on) { this.sound.ask(); } this.emit('change'); });
         this.ctl.on('close', () => { this.status = null; this.emit('change'); });
     }
 
     open() { this.ctl.open(); }
 
     close() {
+        this.sound.leave();
         this.ctl.close();
         this.status = null;
         this.emit('change');
@@ -171,10 +301,17 @@ class HudControl extends EventEmitter {
 
     connected() { return this.ctl.connected() && !!this.status; }
 
+    send(msg) { this.ctl.send(msg); }
+
     ask(page) {
         if (this.connected()) {
-            this.ctl.send({ cmd: 'page', page: page });
+            this.send({ cmd: 'page', page: page });
         }
+    }
+
+    /* the page's three lines */
+    lines() {
+        return this.sound.on && this.connected() ? this.sound.lines() : [this.stateText(), this.carText(), this.infoText()];
     }
 
     stateText() {
@@ -219,4 +356,4 @@ class HudControl extends EventEmitter {
     }
 }
 
-module.exports = { HudControl, LineSocket, CTL_PATH, NAMES };
+module.exports = { HudControl, LineSocket, CTL_PATH, NAMES, ROW_TEXT, WARNINGS };

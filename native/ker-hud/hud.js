@@ -1,12 +1,13 @@
 // ker-hud: the frame test on the head-up display, made-up values in the approved design (view.js), through cluster-render's `hud`.
 // Page 'live' draws what the car says (car.js) and may stay while driving; the rest is made up:
 // Starts switched off after every boot and goes off by itself after 30 minutes. The picture is on the HUD only while the car is known to
-// stand: a fresh speed below 3 km/h, or P with no fresh speed. Otherwise a small note stays. Signals are only listened to.
+// stand: a fresh speed below 3 km/h, or P with no fresh speed. Otherwise a small note stays. Signals are only listened to; the one
+// thing asked of the car is a warning sound of its own (gong.js), one for each press in the app and only while the car stands.
 // The centre screen app "HUD test" (ker_hud_toggle) talks to it over /dev/shm/ker-hud/ctl.sock.
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), net = require('net');
 
-const VERSION = '0.4.0';   // the same as component.json's: test/hud.test.js checks it
+const VERSION = '0.5.0';   // the same as component.json's: test/hud.test.js checks it
 const HERE = __dirname, ENV = process.env;
 const STATE = ENV.KER_HUD_STATE || '/var/opt/ker-hud', CR_DIR = ENV.KER_HUD_CR || '/var/opt/cluster-render/current', CTL = ENV.KER_HUD_CTL || '/dev/shm/ker-hud/ctl.sock';
 const OFF_MS = +ENV.KER_HUD_OFF_MS || 30 * 60000, FRESH_MS = 3000, GO = 3, STAND = 1, STAND_MS = 2000;      // km/h
@@ -82,7 +83,9 @@ function standing() {
 }
 const parked = () => (standing() ? 'yes' : fresh(sp.at) ? 'moving' : 'unknown');
 const isNum = (x) => typeof x === 'number' && isFinite(x);
-require('./signals.js').start([
+const signals = require('./signals.js');
+const gong = require('./gong.js').build({ file: path.join(STATE, 'sounds.json'), log: log, allowed: () => standing(), changed: () => tell(), catalog: signals.CATALOG, module: signals.SOMEIP_NODE, generator: signals.loadGenerator, longestMs: +ENV.KER_HUD_GONG_MS || 0, upMs: +ENV.KER_HUD_GONG_UP_MS || 0 });
+signals.start([
     { id: 'de.bmw.chassis.SpeedAcceleration', tag: 'Speed', names: { vehicleSpeed: (v) => {      // x 64, checked on the car (ker_cluster)
         const r = v && v.speedVehicleCentreOfGravity; if (!isNum(r) || r >= 65535) return;
         sp.v = r / 64; sp.at = Date.now(); car.speed(sp.v); if (!sp.n++) log('first speed ' + sp.v); if (sp.v >= GO) guard(); } } },
@@ -90,7 +93,7 @@ require('./signals.js').start([
 ].concat(car.want), log);
 let was = '';
 function guard() {
-    const p = parked(); if (hud) hud.moving(p !== 'yes');
+    const p = parked(); if (hud) hud.moving(p !== 'yes'); if (p !== 'yes') gong.moving();
     if (p !== was) { was = p; log('standing: ' + p); tell(); }
 }
 setInterval(() => { guard(); if (offAt && Date.now() > offAt) { log('30 minutes are over'); setPage('off'); tell(); } }, 250);
@@ -104,17 +107,22 @@ setInterval(() => {
     if (page !== 'off') log('page ' + page + ', hud ' + target + ', standing ' + parked() + ', late max ' + late.max + ' ms mean ' + (late.sum / Math.max(1, late.n)).toFixed(1) + ' ms, cpu ' + load1 + ' %');
 }, 10000);
 
-/* ------------------------------------------------------------------ the app's socket: {"cmd":"status"} | {"cmd":"page","page":"ca"} */
+/* ------------------------------------------------------------------ the app's socket: {"cmd":"status"} | {"cmd":"page","page":"ca"} | {"cmd":"gong","open":1 | "play":name | "stop":1 | "use":warning,"type":name or null} */
 const clients = new Set();
 const status = () => JSON.stringify({ ev: 'status', version: VERSION, page: page, live: hud ? hud.live() : 'off', renderer: ready ? 'ready' : 'waiting', hud: target, reason: why, refused: refused,
-    parked: parked(), late: late.max, cpu: load1, seen: page === 'live' ? car.seen() : undefined, naver: page === 'live' ? Object.assign({ on: guiding }, guideStats) : undefined, offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
+    parked: parked(), late: late.max, cpu: load1, seen: page === 'live' ? car.seen() : undefined, naver: page === 'live' ? Object.assign({ on: guiding }, guideStats) : undefined, gong: gong.status(), offIn: offAt ? Math.max(0, Math.round((offAt - Date.now()) / 1000)) : 0, upSec: Math.round((Date.now() - t0) / 1000) }) + '\n';
 function tell() { const s = clients.size ? status() : ''; clients.forEach((c) => { try { c.write(s); } catch (e) {} }); }
 if (CTL.indexOf('pipe') < 0) { try { mkdirs(path.dirname(CTL)); } catch (e) {} try { fs.unlinkSync(CTL); } catch (e) {} }
+/** The list of sounds goes only to the one who opened the page: it is long. */
+function sound(c, m) {
+    if (m.open) { gong.open(); try { c.write(JSON.stringify({ ev: 'gongs', list: gong.list() }) + '\n'); } catch (e) {} }
+    if (typeof m.play === 'string') gong.play(m.play); if (m.stop) gong.stop(); if (typeof m.use === 'string') gong.use(m.use, typeof m.type === 'string' ? m.type : null);
+}
 const srv = net.createServer((c) => {
     clients.add(c); c.on('error', () => {}); c.on('close', () => clients.delete(c)); let b = '';
     c.on('data', (d) => {
         b += d.toString('utf8'); if (b.length > 4096) b = ''; let i;
-        while ((i = b.indexOf('\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 1); let m = null; try { m = JSON.parse(l); } catch (e) {} if (m && m.cmd === 'page') setPage(String(m.page)); if (m) tell(); }
+        while ((i = b.indexOf('\n')) >= 0) { const l = b.slice(0, i); b = b.slice(i + 1); let m = null; try { m = JSON.parse(l); } catch (e) {} if (m && m.cmd === 'page') setPage(String(m.page)); if (m && m.cmd === 'gong') sound(c, m); if (m) tell(); }
     });
     try { c.write(status()); } catch (e) {}
 });
