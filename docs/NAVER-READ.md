@@ -37,3 +37,7 @@
 - **낮 화면**(밝은 지도)과 전체 화면 배치: 캡처가 없음. 색과 자리가 다르면 읽지 못함(null).
 - 유턴, 왼쪽 방향, 회전교차로, 톨게이트, 고속도로 출구 같은 그림: 본 적이 없어 `?`. 새 캡처가 생기면 `truth.json`에 적고 `learn.js`를 다시 돌린다.
 - 다음 안내가 없는 카드(어두운 줄이 없는 모양)와 끼어들기 단속(제한속도 아래 두 번째 표지)은 읽지 않음.
+
+## 차 신호로 받을 수 있는지 (2027-01-02 주행 기록)
+- 안드로이드 오토 안내 중 `Guidance.guidingProvider`는 ANDROID_AUTO, `projectedGuidanceActive`는 true. 그러나 `nextIntersection`, `conclusiveDart`, `currentLaneGuiding`은 채워지지 않고 `currentRoad`는 비어 있음 → **이 값들로는 네이버 안내를 받을 수 없어 화면 읽기를 계속 쓴다.**
+- 남은 단서: `GuidanceEventList`(64283). 보기를 등록해야 내용이 오는 것으로 보임(등록은 듣기만이 아니라 차에 요청하는 것, 시험 안 함). 되면 네이버가 센터 화면에 없어도 다음 회전을 알 수 있을지 모름.
