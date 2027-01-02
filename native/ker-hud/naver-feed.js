@@ -4,7 +4,7 @@
 //   hud.js -> here  { mode: 'c' | 's', v: km/h }      here -> hud.js  { guide: null | { ... }, stats }
 'use strict';
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), cp = require('child_process'), N = require('./naver.js'), D = require('./naver-draw.js');
-const ENV = process.env, DIR = ENV.KER_HUD_SHM || '/dev/shm/ker-hud', GRABBER = ENV.KER_HUD_GRABBER || 'winston-grabber', RAW = path.join(DIR, 'centre.raw');
+const ENV = process.env, DIR = ENV.KER_HUD_SHM || '/dev/shm/ker-hud', GRABBER = ENV.KER_HUD_GRABBER || 'winston-grabber', RAW = path.join(DIR, 'centre.rgb');      // .rgb: the car's winston-grabber writes nothing we can read under another ending (seen with ker-drive-logger 0.6.0; centre.raw here until 0.5.2)
 const EVERY = +ENV.KER_HUD_NAVER_EVERY || 500, IDLE = Math.max(EVERY, 2000), HOLD = +ENV.KER_HUD_NAVER_HOLD || 3000;      // ms between two screens; without guidance; how long the last reading stays when nothing can be read
 const draw = D.build(JSON.parse(fs.readFileSync(path.join(__dirname, 'nav.json'), 'utf8')), zlib.gunzipSync(fs.readFileSync(path.join(__dirname, 'nav.rgba.gz'))));
 const st = { shots: 0, failed: 0, read: 0, grabMs: 0, readMs: 0, error: '' };

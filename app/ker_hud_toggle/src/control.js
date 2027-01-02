@@ -332,12 +332,24 @@ class HudControl extends EventEmitter {
         const s = this.status;
         if (s.page === 'live' && s.seen) {
             const none = Object.keys(SIGNALS).filter((k) => !s.seen[k]).map((k) => SIGNALS[k]);
-            return none.length ? `아직 안 들어온 신호: ${none.join(', ')}` : '신호 모두 들어옴';
+            return `${this.guideText()} · ${none.length ? `아직 안 들어온 신호: ${none.join(', ')}` : '신호 모두 들어옴'}`;
         }
         if (s.page !== 'off' && s.live === 'moving') {
             return s.parked === 'moving' ? '주행 중: 시험 화면을 숨김 (정차하면 다시 나옴)' : '속도 신호가 없어 시험 화면을 숨김 (시동을 걸거나 P단으로)';
         }
         return s.parked === 'yes' ? '정차 확인됨' : s.parked === 'moving' ? '주행 중' : '속도 신호 없음';
+    }
+
+    /* What became of Naver's guidance (ker-hud's naver-feed.js): shown, not found on the centre screen, or why no screen came. */
+    guideText() {
+        const n = this.status.naver || {};
+        if (n.on) {
+            return '길안내 나오는 중';
+        }
+        if (n.error) {
+            return `길안내 안 됨: 화면 캡처 실패 (${String(n.error).slice(0, 60)})`;
+        }
+        return n.shots ? '길안내: 센터 화면에 네이버 안내 없음' : '길안내 준비 중';
     }
 
     infoText() {
