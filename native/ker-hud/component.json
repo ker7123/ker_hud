@@ -1,7 +1,7 @@
 {
   "id": "ker-hud",
   "kind": "tool",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "title": "HUD test (ker7123)",
   "description": "Frame test for ker7123's own head-up display: the approved design with made-up values (COMFORT, SPORT, and a page of warnings: cruise control and steering assist states, hands on the wheel), drawn through cluster-render's hud. The page with real values shows speed on the road, revs, gear, drive mode, torque, power, economy, time, outside temperature, the cars ahead, lane lines, cruise control, steering assist and the red or green of the traffic light ahead (COMFORT and ECO PRO), and may stay while driving. On that page the next turn comes from the list the stock cluster and HUD are given (Android Auto too); what that list lacks is read off Naver Map on the centre screen: the turn after it, lanes, speed limit, speed cameras and average speed zones; a screen lies in memory for a moment only and none is kept. Off after every start; switched from the centre screen app \"HUD test\" (ker_hud_toggle) and off by itself after 30 minutes. The made-up picture shows only while the car stands (speed below 3 km/h, or P); while driving a small note stays instead. Only listens, with one exception: the app's sound page plays one of the car's own warning sounds for each press, only while the car stands, and keeps which one was picked for which warning (/var/opt/ker-hud/sounds.json; no warning plays one yet). Turn off the custom cluster and other HUD apps for the test. Uninstall to remove it. Log: /var/opt/ker-hud/log/hud.log.",
   "mguHmi": [

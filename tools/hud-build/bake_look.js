@@ -32,6 +32,11 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
             s: [0, 0, 562, 280, (c) => { both(c, 's'); txt(c, 'SPORT', R, 66, 15, GREY, { a: 'right' }); forceTicks(c); }],
         };
         ['c', 's'].forEach((m) => { const { cw, bot } = MODE[m]; part['own_' + m] = [C0 - 34, bot - 75, 68, 70, (c) => { c.imageSmoothingQuality = 'high'; c.drawImage(own, C0 - cw / 2, bot - 8 - cw * 1.0125 - .2, cw, cw * 1.0125); }]; });
+        // our indicators: the mock-up's lit lamp (own-blink-r.png, mirrored for the left) with a soft amber light round it, laid over the car
+        ['c', 's'].forEach((m) => { const { cw, bot } = MODE[m], k = cw / 168, x0 = C0 - cw / 2, y0 = bot - 8 - cw * 1.0125 - .2, lamp = (c, dir) => { c.save(); c.translate(C0, y0); c.scale(dir * k, k); c.translate(-84, 0);
+            const g = c.createRadialGradient(140, 104, 2, 140, 104, 34); g.addColorStop(0, '#ffa000a0'); g.addColorStop(.4, '#ff960048'); g.addColorStop(1, '#ff900000'); c.fillStyle = g; c.fillRect(100, 68, 80, 74);
+            c.beginPath(); c.rect(104, 90, 54, 26); c.clip(); c.imageSmoothingQuality = 'high'; c.drawImage(CARS['own-blink-r'], 0, 0); c.restore(); };
+            [['l', [-1]], ['r', [1]], ['lr', [-1, 1]]].forEach(([n, dirs]) => { part[`turn_${n}_${m}`] = [Math.floor(x0) - 6, Math.floor(y0 + 66 * k), cw + 13, Math.ceil(78 * k), (c) => dirs.forEach((d) => lamp(c, d))]; }); });
         // cruise control on the road, and the same above a near car (its cell's bottom is 2 px under the corners' top): working, driver accelerates, waiting
         ['c', 's'].forEach((m) => [['on', { on: 1 }], ['over', { on: 1, over: 1 }], ['wait', { on: 0 }]].forEach(([n, a]) => { const o = { set: '110', gap: 3, ...a }, y = m === 'c' ? 92 : 70; part[`acc_${n}_${m}`] = [300, y, 72, 54, (c) => { road(m); accRoad(c, o); }]; if (n !== 'wait') part[`top_${n}_${m}`] = [C0 - 50, 50, 100, 52, (c) => { road(m); accAbove(c, o, 100); }]; }));
         // hands on the wheel: over our car, and beside our lane
@@ -56,7 +61,7 @@ const SCRIPTS = ['../parts/parts.js', '../scene4base.js', '../scene4.js', '../sc
         const sheetOf = (names, W) => { const at = {}, shelves = []; let x = 0, y = 0, row = 0;
         names.forEach((k) => { const q = part[k]; if (x + q[2] > W) { x = 0; y += row + 2; row = 0; } at[k] = { x, y, w: q[2], h: q[3], to: [q[0], q[1]] }; shelves.push([k, box(q[2], q[3], (c) => { c.translate(-q[0], -q[1]); q[4](c); })]); x += q[2] + 2; row = Math.max(row, q[3]); });
         const H = y + row, all = new Uint8Array(W * H * 4); shelves.forEach(([k, d]) => { const a = at[k]; for (let j = 0; j < a.h; j++) all.set(d.subarray(j * a.w * 4, (j + 1) * a.w * 4), ((a.y + j) * W + a.x) * 4); });
-        return { W, H, at, all }; }, REAL = /^(own_|lit_|real_|mode_|gap_|bat_|n[01]_|degc$|tri$|moving$)/, tall = (a, b) => part[b][3] - part[a][3];
+        return { W, H, at, all }; }, REAL = /^(own_|turn_|lit_|real_|mode_|gap_|bat_|n[01]_|degc$|tri$|moving$)/, tall = (a, b) => part[b][3] - part[a][3];
         const one = sheetOf(Object.keys(part).filter((k) => REAL.test(k)).sort(tall), 480), two = sheetOf(Object.keys(part).filter((k) => !REAL.test(k)), 1128); Object.keys(two.at).forEach((k) => { two.at[k].demo = 1; });
         // the numbers that change: coverage glyphs at the size they are drawn
         const fonts = {};

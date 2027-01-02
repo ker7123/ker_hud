@@ -147,6 +147,7 @@ function build(cr, A, load, text, log, says) {
     const SPOT = { leftT: car('truck', 'truck', true, 200, 24, 140, 192, 2), rightT: car('truck', '', false, 332, 24, 140, 192, 2), left: car('side', 'left', true, 190, 24, 150, 192, 3), right: car('side', 'right', false, 332, 24, 150, 192, 3), lead: car('lead', 'lead', false, 296, 24, 80, 120, 4) };
     const lock = real(add('cs', layer(LOCK, 266, 24, 140, 130, 5))); cr.bind(lock.ref, 'u_s', bits); cr.uniform(lock.ref, 'u_z', [look.demo.w, look.demo.h]); later.push(lock.ref); move('cs', lock, 'u_c', (t) => D(t).lead);
     real(picture('c', { k: 'own_c' }, 6)); real(picture('s', { k: 'own_s' }, 6));
+    S.turn = {}; ['c', 's'].forEach((m) => { S.turn[m] = only(picture(m, { l: 'turn_l_' + m, r: 'turn_r_' + m, lr: 'turn_lr_' + m }, 7)); S.turn[m].swap(''); });      // our indicators' lit lamps
     const hands = (n) => { const l = picture('w', { k: 'hands_' + n }, 7); move('w', l, 'u_al', (t) => [D(t)['hands' + n]]); }; hands(1); hands(2);
 
     const ecoY = (v) => 82 + 134 * Math.min(v, 59) / 75, rpmY = (n) => 205 - 141 * n / 7.5;
@@ -212,7 +213,7 @@ function build(cr, A, load, text, log, says) {
         const d = says(), t = Date.now(), dt = clamp((t - F.at) / 1000, 0, 0.25), k = 1 - Math.exp(-dt / LAG), slow = 1 - Math.exp(-dt / 0.5), s = cr.sock; F.at = t;
         ['v', 'rpm', 'tq', 'ps', 'regen'].forEach((n) => { F[n] += (d[n] - F[n]) * k; }); F.kml += ((d.cut ? 59 : d.kml || 0) - F.kml) * slow;      // economy comes once a second
         F.road = (F.road + F.v / 3.6 * dt) % 9; const m = d.mode === 'c' ? 'c' : 's'; if (m !== mode) { setMode('l', m); dress(); } if (s && s.cork) s.cork();
-        give(road, 'u_d', [F.road]); give(road, 'u_n', d.lines); give(road, 'u_g', d.assist.steer === 1 ? [0.184, 0.878, 0.498, 1] : d.assist.steer === 2 ? [0.588, 0.616, 0.659, 1] : [0, 0, 0, 0]); traffic(d, dt);
+        S.turn[m].swap(d.turn || ''); give(road, 'u_d', [F.road]); give(road, 'u_n', d.lines); give(road, 'u_g', d.assist.steer === 1 ? [0.184, 0.878, 0.498, 1] : d.assist.steer === 2 ? [0.588, 0.616, 0.659, 1] : [0, 0, 0, 0]); traffic(d, dt);
         if (m === 'c') give(gauge, 'u_f', [ecoY(F.kml), F.regen > 0.02 ? F.regen : 0, 0]);
         else { give(gauge, 'u_f', [rpmY(clamp(F.rpm / 1000, 0, 7.5)), 0, 0]); give(tq, 'u_f', [clamp(F.tq / 60, 0, 1), 0, 0]); give(ps, 'u_f', [clamp(F.ps / 400, 0, 1), 0, 0]); revs(F.rpm / 1000); }
         gauges(dt); if (s && s.uncork) s.uncork();
