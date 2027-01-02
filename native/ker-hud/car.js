@@ -23,6 +23,13 @@ function build(log) {
     };
     const light = require('./light.js').build();
     const fresh = (k) => Date.now() - (at[k] || 0) < OLD;
+    /** Our indicators, lit or dark now: '', l, r or lr. The car says when a beat starts, once more a beat later (SYNCHRONISATION) and when it is over; a beat is 640 ms, lit first (190 uses measured on this car). */
+    const BEAT = 640, turn = { on: '', t: 0 };
+    function indicators(v) {
+        const d = String(v.statusIndicateDirection), on = /LINKS_EIN$/.test(d) ? 'l' : /RECHTS_EIN$/.test(d) ? 'r' : /^BEIDE_BLINKER_EIN$/.test(d) ? 'lr' : '', s = String(v.statusIndicateDirectionStop);
+        if (on && (on !== turn.on || /^(NEUEN|SYNCHRON)/.test(s))) turn.t = Date.now(); turn.on = on; got('indicators', v);
+    }
+    const lamps = () => (turn.on && (Date.now() - turn.t) % BEAT < BEAT / 2 ? turn.on : '');
     // The lane lines on the road: a line the camera loses stays as it was last seen (the user's wish, 2027-01-03; it loses one of ours for a quarter of a drive, up to 50 s). Another kind is believed once it has lasted STEADY.
     function line(i, k, t) {
         if (!k || k === x.lines[i]) { if (k) x.next[i] = null; return; } const q = x.next[i];
@@ -51,6 +58,7 @@ function build(log) {
         { id: 'de.bmw.environmentalmodel.ObjectRecognitionFrontCamera', tag: 'Obj', names: {
             ObjectRecognition: (v) => { if (!v || !Array.isArray(v.objectRecognitionInfo)) return; x.kinds = v.objectRecognitionInfo.slice(0, v.numberOfObjects); x.kindsAt = Date.now(); },
             ObjectPosition: (v) => { const k = v && v.numberOfObjects; if (!isNum(k)) return; x.objects = k; got('camera', k ? { n: k, at: (v.objectPositionInfo || []).slice(0, Math.min(k, 4)) } : { n: 0 }); place(v); } } },
+        { id: 'de.bmw.body.Light', tag: 'Turn', names: { Indicators: (v) => { if (v && v.statusIndicateDirection) indicators(v); } } },
         { id: 'de.bmw.dass.GapVehicleAhead', tag: 'Gap', names: { GapVehicleDrivingAhead: (v) => { if (v && /^ELEMENT_+GEMESSEN/.test(v.statusMeasurementVehicleDrivingAhead) && v.vehicleTypeVehicleDrivingAhead === 'ZWEISPURIGES_FAHRZEUG') x.aheadAt = Date.now(); } } },
         { id: 'de.bmw.environmentalmodel.LaneBoundaries', tag: 'Lane', names: {
             LaneChange: (v) => { const c = v && v.laneChangeInfo && v.laneChangeInfo.laneChange; if (/CHANGE_(LEFT|RIGHT)$/.test(c)) { crossed(/LEFT$/.test(c)); got('lanechange', c); } },
@@ -109,7 +117,7 @@ function build(log) {
         /** What the page shows. A signal gone quiet: 0, or null = a dash. Mode, gear, average and temperature come only when they change: the last one stays. */
         now: () => {
             const rpm = fresh('rpm') ? x.rpm : 0, nm = fresh('torque') ? x.nm : 0, v = fresh('speed') ? x.v : 0, e = economy(rpm), D = x.prog === 'M_MINUS_PROGRAMM' ? 'M' : x.prog === 'S_MINUS_PROGRAMM' ? 'S' : 'D';
-            return { mode: x.mode, v: v, rpm: rpm, tq: nm / 9.80665, ps: nm * rpm / 7023.5, kml: fresh('speed') ? e.kml : null, cut: e.cut, regen: x.recup && v >= 3 ? 1 : 0, avg: x.avg, out: x.out, gear: x.pos === 'D' ? D + (x.gear || '') : x.pos || '', clock: clock(), cars: cars(), lines: x.lines.slice(), assist: assist(), light: fresh('speed') ? light.now(v, Date.now()) : '' };
+            return { mode: x.mode, v: v, rpm: rpm, tq: nm / 9.80665, ps: nm * rpm / 7023.5, kml: fresh('speed') ? e.kml : null, cut: e.cut, regen: x.recup && v >= 3 ? 1 : 0, avg: x.avg, out: x.out, gear: x.pos === 'D' ? D + (x.gear || '') : x.pos || '', clock: clock(), cars: cars(), lines: x.lines.slice(), turn: lamps(), assist: assist(), light: fresh('speed') ? light.now(v, Date.now()) : '' };
         },
         seen: () => { const o = {}; ['speed', 'rpm', 'gear', 'mode', 'torque', 'fuel', 'average', 'outside', 'recuperation', 'camera', 'lanes', 'assist', 'light'].forEach((k) => { o[k] = n[k] || 0; }); o.objects = fresh('camera') ? x.objects : 0; o.hz = x.hz; return o; }
     };
