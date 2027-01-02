@@ -74,27 +74,31 @@ function read(buf, o) {
     const say = (k, v) => { if (seen) seen[k] = v; };
 
     /* ---- turn card: bright blue, and under it a dark blue strip with the turn after the next. All is placed from the strip's top. */
-    let top = -1, strip = -1;
-    for (let y = 40; y < 600; y++) {
-        if (near(CARD_X, y, 3, 75, 170, 16)) { if (top < 0) top = y; } else if (top >= 0 && y - top > 60) { if (near(CARD_X, y + 3, 1, 48, 107, 16)) strip = y; break; } else top = -1;
+    // Looked for by its look, not by fixed colours and places: a blue field, a darker blue one right under it, as wide as the card.
+    let top = -1, strip = -1, DX = 0, M = [3, 75, 170]; const at = (x, y) => [R(x, y), G(x, y), B(x, y)], like = (x, y, c, t) => near(x, y, c[0], c[1], c[2], t), blue = (c) => c[2] > 90 && c[2] - c[0] > 65 && c[2] - c[1] > 35;
+    card: for (let y = 110; y < 640; y++) for (let x = 200; x < 1900; x += 90) {
+        if (G(x, y + 4) + 8 > G(x, y - 4) || B(x, y - 4) < 90) continue; const m = at(x, y - 4), d = at(x, y + 5), q = d[2] / m[2]; if (!blue(m) || !like(x, y - 7, m, 12) || !like(x, y + 8, d, 12) || q < 0.5 || q > 0.78 || Math.abs(d[1] / m[1] - q) > 0.12 || d[0] > m[0] + 6) continue;
+        let a = x, b = x; while (a > 0 && like(a - 1, y - 4, m, 22)) a--; while (b < W - 1 && like(b + 1, y - 4, m, 22)) b++; if (b - a < 420 || b - a > 450) continue;
+        M = m; DX = Math.round((a + b) / 2) - 364; if (DX + 145 < 0 || DX + 585 > W) continue; strip = y; while (like(x, strip - 1, d, 14)) strip--; while (like(x, strip, m, 14)) strip++;
+        top = strip; while (top > 1 && like(CARD_X + DX, top - 1, M, 22)) top--; break card;
     }
     if (strip > 0) {
-        const white = (x, y) => R(x, y) > 130, line = (y, h, x0, x1) => ({ x0: x0, x1: x1, y0: Math.max(0, strip + y - h), y1: Math.min(H, strip + y + h) });
+        const white = (x, y) => R(x, y) > 130, line = (y, h, x0, x1) => ({ x0: x0 + DX, x1: x1 + DX, y0: Math.max(0, strip + y - h), y1: Math.min(H, strip + y + h) });
         const icon = (box, k) => { const gs = groups(box, white, 12); if (!gs.length) return null; const g = join(gs); if (log) { log.push({ set: 'icon', g: shape(g) }); say(k, 1); } return name('icon', g) || '?'; };
         if (log) log.length = 0;
         const mark = (k, set, gs) => { const a = log ? log.length : 0, s = text(set, gs, log); if (log) say(k, { s: s, from: a, to: log.length }); return s; };
         const d = metres(mark('dist', 'thin', groups(line(-83, 27, TXT_X0, TXT_X1), white, 6)));
-        const nd = metres(mark('next', 'thin', groups({ x0: 218, x1: TXT_X1, y0: strip + 16, y1: strip + 62 }, white, 5)));
+        const nd = metres(mark('next', 'thin', groups({ x0: 218 + DX, x1: TXT_X1 + DX, y0: strip + 16, y1: strip + 62 }, white, 5)));
         const ia = log ? log.length : 0, i1 = icon(line(-83, 30, ICON_X0, ICON_X1), 'icon1'); if (log) say('icon', { from: ia, to: log.length });
-        const ib = log ? log.length : 0, i2 = icon({ x0: ICON_X0, x1: 214, y0: strip + 14, y1: strip + 64 }, 'icon2'); if (log) say('nicon', { from: ib, to: log.length });
+        const ib = log ? log.length : 0, i2 = icon({ x0: ICON_X0 + DX, x1: 214 + DX, y0: strip + 14, y1: strip + 64 }, 'icon2'); if (log) say('nicon', { from: ib, to: log.length });
         if (d !== null || log) {
             const rg = groups(line(-31, 22, ICON_X0, TXT_X1), (x, y) => R(x, y) > 90, 3), r = rg.length ? join(rg) : null;
-            out.turn = { icon: i1, dist: d, road: r ? { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 } : null, pic: i1 ? { x: 168, y: strip - 111, w: 60, h: 56 } : null };
-            if (nd !== null) out.next = { icon: i2, dist: nd, pic: i2 ? { x: 170, y: strip + 17, w: 44, h: 40 } : null };
+            out.turn = { icon: i1, dist: d, road: r ? { x: r.x0, y: r.y0, w: r.x1 - r.x0, h: r.y1 - r.y0 } : null, pic: i1 ? { x: 168 + DX, y: strip - 111, w: 60, h: 56 } : null };
+            if (nd !== null) out.next = { icon: i2, dist: nd, pic: i2 ? { x: 170 + DX, y: strip + 17, w: 44, h: 40 } : null };
         }
         if (top < strip - 145) lanes();
         function lanes() {
-            const box = line(-167, 26, 150, 578), ink = (x, y) => Math.abs(R(x, y) - 3) + Math.abs(G(x, y) - 75) + Math.abs(B(x, y) - 170) > 75;
+            const box = line(-167, 26, 150, 578), ink = (x, y) => Math.abs(R(x, y) - M[0]) + Math.abs(G(x, y) - M[1]) + Math.abs(B(x, y) - M[2]) > 75;
             const mid = strip - 167, all = groups(box, ink, 6).filter((g) => !(g.y0 > mid + 6 && g.y1 - g.y0 < 16 && g.x1 - g.x0 < 16));      // the corner marks of a widening lane
             const cols = []; all.forEach((g) => { const c = cols[cols.length - 1]; if (c && g.x0 - c.x1 <= 2) { c.gs.push(g); c.x1 = Math.max(c.x1, g.x1); } else cols.push({ x0: g.x0, x1: g.x1, gs: [g] }); });
             let t = cols.length, prev = null;      // the distance is the last run of white characters standing close together
@@ -122,10 +126,10 @@ function read(buf, o) {
         if (!red(x, y) || !red(x, y + 2) || !white3(x, y + 9) || red(x, y - 2)) return 0; const both = (f, dx, dy) => f(x - dx, y + dy) && f(x + dx, y + dy);
         return both(white3, 42, 45) && both(red, 52, 55) ? 2 : both(white3, 31, 40) && both(red, 37, 40) && !both(white3, 42, 40) ? 1 : 0; };
     const centred = (x, y) => { let a = x, b = x; while (red(a - 1, y + 1)) a--; while (red(b + 1, y + 1)) b++; return b - a < 60 ? Math.round((a + b) / 2) : x; };
-    find: for (const wide of [false, true]) for (let y = wide ? 60 : signAt[1] - 3; y < (wide ? 500 : signAt[1] + 4); y++) for (let x = wide ? 700 : signAt[0]; x <= (wide ? 1225 : signAt[0]); x += 4) if (x > 55 && y > 2 && red(x, y)) { const c = centred(x, y); if (size(c, y)) { ring = y; SIGN_X = c; break find; } }
+    find: for (const wide of [false, true]) for (let y = wide ? 60 : signAt[1] - 3; y < (wide ? 500 : signAt[1] + 4); y++) for (let x = wide ? (strip > 0 ? Math.max(60, DX + 700) : 600) : signAt[0]; x <= (wide ? (strip > 0 ? Math.min(1860, DX + 1225) : 1860) : signAt[0]); x += 4) if (x > 55 && y > 2 && red(x, y)) { const c = centred(x, y); if (size(c, y)) { ring = y; SIGN_X = c; break find; } }
     if (ring > 0) signAt = [SIGN_X, ring];
-    function red(x, y) { return R(x, y) > 190 && G(x, y) < 70 && B(x, y) < 90; }
-    function white3(x, y) { return R(x, y) > 200 && G(x, y) > 200 && B(x, y) > 200; }
+    function red(x, y) { const a = R(x, y); return a > 150 && a - G(x, y) > 105 && a - B(x, y) > 90; }
+    function white3(x, y) { const a = Math.min(R(x, y), G(x, y), B(x, y)); return a > 165 && Math.max(R(x, y), G(x, y), B(x, y)) - a < 30; }
     if (ring > 0) {
         const big = size(SIGN_X, ring) === 2, cy = ring + (big ? 58 : 40), hw = big ? 40 : 29, hh = big ? 22 : 17;
         const dark = (x, y) => Math.max(R(x, y), G(x, y), B(x, y)) < 120, put = (k, set, gs) => { const a = log ? log.length : 0, s = text(set, gs, log); if (log) say(k, { s: s, from: a, to: log.length }); return s; };
