@@ -1,5 +1,5 @@
 [Unit]
-Description=ker-hud 0.5.2: frame test on the head-up display (cluster-render hud layers, signals read only, warning sounds on request)
+Description=ker-hud 0.5.3: frame test on the head-up display (cluster-render hud layers, signals read only, warning sounds on request)
 RequiresMountsFor=/var/opt
 Wants=cluster-render.socket
 After=cluster-render.socket vsomeipd.service local-fs.target

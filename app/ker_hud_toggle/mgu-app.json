@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "id": "ker_hud_toggle",
-  "version": "0.4.0",
-  "tree": "ker_hud_toggle@0.4.0",
+  "version": "0.4.1",
+  "tree": "ker_hud_toggle@0.4.1",
   "modules": [
     "src/app.js",
     "src/control.js"
